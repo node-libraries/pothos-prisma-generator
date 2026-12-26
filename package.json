@@ -23,6 +23,7 @@
     "brace-expansion": ">=1.1.21",
     "diff": ">=4.0.4",
     "@graphql-tools/utils": ">=12.0.2",
-    "@fastify/busboy": ">=3.2.2"
+    "@fastify/busboy": ">=3.2.2",
+    "graphql": "^17.1.0"
   }
 }

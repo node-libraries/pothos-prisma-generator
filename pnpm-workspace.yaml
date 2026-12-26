@@ -1,5 +1,8 @@
 packages:
   - packages/**
+  - examples
+overrides:
+  graphql: '^17.1.0'
 allowBuilds:
   '@apollo/protobufjs': true
   '@parcel/watcher': true
