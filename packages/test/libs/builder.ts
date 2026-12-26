@@ -1,52 +1,27 @@
 import SchemaBuilder from "@pothos/core";
-import PrismaPlugin from "@pothos/plugin-prisma";
-import type PrismaTypes from "@pothos/plugin-prisma/generated";
-import PrismaUtils from "@pothos/plugin-prisma-utils";
-import ScopeAuthPlugin from "@pothos/plugin-scope-auth";
+import PrismaNextPlugin from "@pothos/plugin-prisma-next";
 import PothosPrismaGeneratorPlugin from "pothos-prisma-generator";
-import PothosSchemaExporter from "pothos-schema-exporter";
-import { Context, prisma } from "./context";
-import { prismaDmmf } from "./prisma-dmmf";
+import type { Contract } from "../prisma/contract.js";
+import { type Context, db } from "./context.js";
 
-/**
- * Create a new schema builder instance
- */
-export const createBuilder = (defaultIncludes?: {
-  operations?: boolean;
-  fields?: boolean;
-}) => {
-  return new SchemaBuilder<{
+export type GeneratorOptions = PothosSchemaTypes.SchemaBuilderOptions<
+  PothosSchemaTypes.ExtendDefaultTypes<{
+    PrismaContract: Contract;
     Context: Context;
-    PrismaTypes: PrismaTypes; //Not used because it is generated automatically
-    Prisma: typeof prisma;
-  }>({
-    plugins: [
-      PrismaPlugin,
-      PrismaUtils,
-      ScopeAuthPlugin,
-      PothosPrismaGeneratorPlugin,
-      PothosSchemaExporter,
-    ],
-    prisma: {
-      client: prisma,
-      dmmf: prismaDmmf,
-    },
-    scopeAuth: {
-      authScopes: async (context) =>
-        context.user?.roles.reduce<{ [key: string]: boolean }>((acc, role) => {
-          acc[role] = true;
-          return acc;
-        }, {}) ?? {},
-    },
-    pothosPrismaGenerator: {
-      // Replace the following directives
-      // /// @pothos-generator input {data:{author:{connect:{id:"%%USER%%"}}}}
-      replace: { "%%USER%%": ({ context }) => context.user?.id },
+  }>
+>["pothosPrismaGenerator"];
 
-      // Set the following permissions
-      /// @pothos-generator any {authority:["ROLE"]}
-      authority: ({ context }) => context.user?.roles ?? [],
-      defaultIncludes,
+export const createBuilder = (
+  pothosPrismaGenerator: GeneratorOptions = {},
+) => {
+  return new SchemaBuilder<{
+    PrismaContract: Contract;
+    Context: Context;
+  }>({
+    plugins: [PrismaNextPlugin, PothosPrismaGeneratorPlugin],
+    prisma: {
+      client: db,
     },
+    pothosPrismaGenerator,
   });
 };

@@ -1,0 +1,58 @@
+// use prisma-8
+capabilities {
+  +postgres16
+  +postgresDriver
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+namespace public {
+  model User {
+    id        String   @id
+    email     String   @unique
+    name      String   @default("User")
+    role      Role     @default(USER)
+    posts     Post[]
+    createdAt DateTime @default(now())
+    updatedAt DateTime @default(now())
+  }
+
+  model Post {
+    id          String         @id
+    published   Boolean        @default(false)
+    title       String         @default("New Post")
+    content     String         @default("")
+    authorId    String?
+    author      User?          @relation(fields: [authorId], references: [id])
+    categories  PostCategory[]
+    createdAt   DateTime       @default(now())
+    updatedAt   DateTime       @default(now())
+    publishedAt DateTime       @default(now())
+  }
+
+  model Category {
+    id        String         @id
+    name      String
+    posts     PostCategory[]
+    createdAt DateTime       @default(now())
+    updatedAt DateTime       @default(now())
+  }
+
+  model PostCategory {
+    postId     String
+    categoryId String
+    post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+    category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+    @@id([postId, categoryId])
+  }
+
+  model TypeTest {
+    id         String   @id
+    scalarList String[]
+    role       Role
+  }
+}

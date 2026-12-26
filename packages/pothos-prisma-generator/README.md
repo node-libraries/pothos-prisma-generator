@@ -5,130 +5,132 @@
 [![](https://img.shields.io/npm/dw/pothos-prisma-generator)](https://www.npmjs.com/package/pothos-prisma-generator)
 [![](https://deepwiki.com/badge.svg)](https://deepwiki.com/node-libraries/pothos-prisma-generator)
 
-Automatic generation of GraphQL schema from Prisma schema for [Pothos GraphQL](https://pothos-graphql.dev/).
+Automatic generation of GraphQL schema from a **Prisma ORM 8** contract (`@prisma/orm-postgres`) for [Pothos GraphQL](https://pothos-graphql.dev/) (`@pothos/plugin-prisma-next`).
 
 ![](https://raw.githubusercontent.com/node-libraries/pothos-prisma-generator/master/documents/screenshot01.png)
 
 ## Overview
 
-`pothos-prisma-generator` automatically generates full-featured GraphQL queries, mutations, relation fields, and filters directly from your `schema.prisma`.
+`pothos-prisma-generator` v2 automatically generates full-featured GraphQL queries, mutations, relation fields, relation counts, and filters directly from your Prisma ORM 8 `contract.json`—with zero extra codegen steps.
 
-The schema is built dynamically in-memory at runtime—no need to generate and manage boilerplate resolver/type files.
+Configuration uses a layered, type-safe TypeScript API (`use`, `all`, `models`) inspired by [`pothos-drizzle-generator`](https://github.com/node-libraries/pothos-drizzle-generator).
 
 ### Supported Operations & Features
 
-- **Queries**: `count<Model>`, `findUnique<Model>`, `findFirst<Model>`, `findMany<Model>`
-- **Mutations**: `createOne<Model>`, `createMany<Model>`, `updateOne<Model>`, `updateMany<Model>`, `deleteOne<Model>`, `deleteMany<Model>`, `upsertOne<Model>`
-- **Relations**: Automatic 1-to-1, 1-to-many relation fields, plus relation count fields (e.g., `user.posts`, `user.postsCount`)
-- **Paging & Sorting**: `limit`, `offset`, `cursor`, `distinct`, and multi-field `orderBy` (safely excluding list relations)
-- **Filtering**: Deep filtering powered by Prisma (`equals`, `contains`, `mode` [Insensitive/Default], `AND`, `OR`, `NOT`, `in`, `lt`, `lte`, etc.)
-- **Directives**: Configure permissions, filters, defaults, field visibility (`readable`), and mutability (`writable`) via schema comments (`/// @pothos-generator ...`)
-- **Async Support**: Asynchronous `authority`, `replace`, and parameter callbacks supported out of the box
-- **Built-in Scalars**: Auto-registers `BigInt`, `DateTime`, `Json`, `Decimal`, and `Bytes` via `graphql-scalars`
+- **Queries**: `findMany<Model>`, `findFirst<Model>`, `count<Model>`
+- **Mutations**: `createOne<Model>`, `createMany<Model>`, `upsertOne<Model>`, `update<Model>`, `delete<Model>`
+- **Relations**: Automatic 1-to-1 / N-to-1 / 1-to-many relation fields with nested filtering, sorting, pagination, and `<relation>Count` fields
+- **Advanced Filtering**: `AND`, `OR`, `NOT`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `like`, `notLike`, `ilike`, `notIlike`, `contains`, `notContains`, `startsWith`, `endsWith`, `icontains`, `notIcontains`, `istartsWith`, `iendsWith`, `isNull`, `isNotNull`, and relation filters
+- **Layered Type-Safe Configuration**: `use` (model selection), `all` (global defaults), `models` (per-model overrides)
+- **Custom Fields**: Add computed or custom fields directly via `customFields`
+- **Async Callbacks**: `executable`, `where`, `limit`, `depthLimit`, `orderBy`, and `inputData` all support `Promise` return values
+- **Built-in Scalars**: Auto-registers `BigInt`, `Date`, `DateTime`, `Bytes`, `Json`, and `Decimal`
+
+---
+
+## Requirements
+
+- **Node.js**: `22.20+` or `24.11+`
+- **TypeScript**: `>=5.9`
+- **Prisma ORM 8**: `@prisma/orm-postgres` `^8.0.1` (with matching `@prisma/orm-*` peer dependencies)
+- **Pothos**: `@pothos/core` `^4.18.2`, `@pothos/plugin-prisma-next` `^0.2.0`
 
 ---
 
 ## Installation
 
 ```bash
-npm install pothos-prisma-generator
-# or
-pnpm add pothos-prisma-generator
-# or
-yarn add pothos-prisma-generator
+pnpm add pothos-prisma-generator @pothos/core @pothos/plugin-prisma-next @prisma/orm-postgres graphql
 ```
-
-### Peer Dependencies
-
-Ensure the following packages are installed in your project:
-
-```bash
-npm install @pothos/core @pothos/plugin-prisma @pothos/plugin-prisma-utils @prisma/client graphql
-```
-
-*(Optional: `@pothos/plugin-scope-auth` if using `authScopes`)*
 
 ---
 
-## Setup
+## Quick Start
 
-### 1. Configure `prisma/schema.prisma`
+### 1. Initialize Prisma ORM 8 Client
 
-Add the `pothosPrismaGenerator` generator to generate the runtime DMMF:
+```typescript
+import postgres from "@prisma/orm-postgres/runtime";
+import { contractFromJson } from "@prisma/orm-postgres/static";
+import type { Contract } from "./prisma/contract.js";
+import contractJson from "./prisma/contract.json" with { type: "json" };
 
-```prisma
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-}
-
-generator client {
-  provider = "prisma-client-js"
-}
-
-generator pothos {
-  provider          = "prisma-pothos-types"
-  generateDatamodel = true
-}
-
-generator pothosPrismaGenerator {
-  provider = "pothos-prisma-generator"
-  output   = "./generated/prisma-dmmf.ts"
-}
-```
-
-Run `prisma generate`:
-
-```bash
-npx prisma generate
+export const contract = contractFromJson<Contract>(contractJson);
+export const db = postgres({
+  contract,
+  url: process.env.DATABASE_URL!,
+});
 ```
 
 ### 2. Configure Pothos SchemaBuilder
 
-Add `PothosPrismaGeneratorPlugin` to your `SchemaBuilder`:
-
 ```typescript
 import SchemaBuilder from "@pothos/core";
-import PrismaPlugin from "@pothos/plugin-prisma";
-import PrismaUtils from "@pothos/plugin-prisma-utils";
-import ScopeAuthPlugin from "@pothos/plugin-scope-auth";
-import PothosPrismaGeneratorPlugin from "pothos-prisma-generator";
-import { PrismaClient } from "@prisma/client";
-import { prismaDmmf } from "./generated/prisma-dmmf";
-
-const prisma = new PrismaClient();
+import PrismaNextPlugin from "@pothos/plugin-prisma-next";
+import PothosPrismaGeneratorPlugin, { isOperation } from "pothos-prisma-generator";
+import { contract, db } from "./prisma/db.js";
 
 export interface Context {
-  user?: {
-    id: string;
-    roles: string[];
-  };
+  user?: { id: string; name: string; roles: string[] };
 }
 
 export const builder = new SchemaBuilder<{
+  PrismaContract: typeof contract;
   Context: Context;
 }>({
-  plugins: [
-    PrismaPlugin,
-    PrismaUtils,
-    ScopeAuthPlugin,
-    PothosPrismaGeneratorPlugin,
-  ],
+  plugins: [PrismaNextPlugin, PothosPrismaGeneratorPlugin],
   prisma: {
-    client: prisma,
-    dmmf: prismaDmmf,
+    client: db,
   },
   pothosPrismaGenerator: {
-    // Dynamic replacement in directives (e.g. "%%USER%%" -> current user ID)
-    replace: {
-      "%%USER%%": ({ context }) => context.user?.id,
+    // 1. Model selection
+    use: { exclude: ["InternalLog"] },
+
+    // 2. Global defaults
+    all: {
+      executable: ({ ctx, operation }) => {
+        if (isOperation("mutation", operation)) {
+          return !!ctx.user;
+        }
+        return true;
+      },
+      inputFields: () => ({ exclude: ["createdAt", "updatedAt"] }),
+      limit: () => 50,
+      depthLimit: () => 5,
+      orderBy: () => ({ createdAt: "desc" }),
     },
-    // User authority/roles function
-    authority: ({ context }) => context.user?.roles ?? [],
-    // Default includes
-    defaultIncludes: {
-      operations: true, // Default: true (all operations exposed unless excluded)
-      fields: true,     // Default: true
+
+    // 3. Per-model overrides
+    models: {
+      User: {
+        customFields: (t) => ({
+          displayLabel: t.string({
+            select: ["name", "email"],
+            resolve: (user) => `${user.name} <${user.email}>`,
+          }),
+        }),
+      },
+      Post: {
+        where: ({ ctx, operation }) => {
+          if (isOperation("query", operation)) {
+            return {
+              OR: [
+                { published: { eq: true } },
+                ...(ctx.user ? [{ authorId: { eq: ctx.user.id } }] : []),
+              ],
+            };
+          }
+          return { authorId: { eq: ctx.user?.id } };
+        },
+        inputData: ({ ctx }) => ({ authorId: ctx.user?.id }),
+        aliases: () => ({
+          singular: "Article",
+          operations: {
+            findMany: "listArticles",
+            count: "countArticles",
+          },
+        }),
+      },
     },
   },
 });
@@ -138,203 +140,36 @@ export const schema = builder.toSchema();
 
 ---
 
-## Directives (`@pothos-generator`)
+## Configuration Reference
 
-You can control operation availability, permissions, default filters, and field accessibility directly inside `schema.prisma` using `/// @pothos-generator` documentation comments.
+Rules are applied in order: `use` → `all` → `models[ModelName]`.
 
-Directives follow the JSON5 format:
-```prisma
-/// @pothos-generator <directiveName> <json5Params>
-```
+| Option | Arguments | Return Type | Description |
+| :--- | :--- | :--- | :--- |
+| `fields` | `{ modelName }` | `{ include?: string[] } \| { exclude?: string[] }` | Output fields exposed on the GraphQL object type |
+| `inputFields` | `{ modelName }` | `{ include?: string[] } \| { exclude?: string[] }` | Fields exposed on `Create` / `Update` input types |
+| `operations` | `{ modelName }` | `{ include?: Operation[], exclude?: Operation[] }` | CRUD operations generated for the model |
+| `aliases` | `{ modelName }` | `{ singular?, plural?, operations? }` | Customize GraphQL type and operation names |
+| `customFields` | `t` (`PrismaObjectFieldBuilder`) | `Record<string, FieldRef>` | Add custom fields to the generated model object type |
+| `executable` | `{ ctx, modelName, operation }` | `MaybePromise<boolean \| undefined>` | Authorization check (`false` throws `No permission`) |
+| `where` | `{ ctx, modelName, operation }` | `MaybePromise<FilterObject \| undefined>` | Mandatory filter merged with client arguments |
+| `limit` | `{ ctx, modelName, operation }` | `MaybePromise<number \| undefined>` | Maximum/default limit for `findMany` and to-many relations |
+| `depthLimit` | `{ ctx, modelName, operation }` | `MaybePromise<number \| undefined>` | Maximum GraphQL selection depth (`Depth limit exceeded`) |
+| `orderBy` | `{ ctx, modelName, operation }` | `MaybePromise<Record<string, "asc" \| "desc"> \| undefined>` | Default sort order when client omits `orderBy` |
+| `inputData` | `{ ctx, modelName, operation }` | `MaybePromise<Record<string, unknown> \| undefined>` | Server-side values merged into mutation inputs |
 
-### Supported Operation Categories
+### Operation Categories (`isOperation`)
 
-- `query`: `findUnique`, `findFirst`, `findMany`, `count`
-- `find`: `findUnique`, `findFirst`, `findMany`
+- `find`: `findFirst`, `findMany`
+- `query`: `findFirst`, `findMany`, `count`
 - `create`: `createOne`, `createMany`
-- `update`: `updateOne`, `updateMany`
-- `delete`: `deleteOne`, `deleteMany`
-- `mutation`: All create, update, delete operations
-- `all`: All queries and mutations
+- `upsert`: `upsertOne`
+- `update`: `update`
+- `delete`: `delete`
+- `mutation`: `createOne`, `createMany`, `upsertOne`, `update`, `delete`
+- `all`: all operations
 
 ---
-
-### Directive Reference
-
-#### 1. `operation` - Filter exposed operations
-
-Include or exclude specific GraphQL operations.
-
-```prisma
-/// Include only createOne and updateOne
-/// @pothos-generator operation {include:["createOne","updateOne"]}
-
-/// Exclude deleteMany
-/// @pothos-generator operation {exclude:["deleteMany"]}
-```
-
-#### 2. `executable` - Restrict execution permissions
-
-Enforces permissions on operations. Raises an error if the user does not possess the required authority.
-
-```prisma
-/// Mutations require USER role
-/// @pothos-generator executable {include:["mutation"],authority:["USER"]}
-```
-
-#### 3. `where` - Enforce server-side filters
-
-Automatically injects conditions into Prisma queries. If multiple directives match, the first matching directive is applied.
-
-```prisma
-/// Admins can see all, standard users see only published records
-/// @pothos-generator where {include:["query"],where:{},authority:["ADMIN"]}
-/// @pothos-generator where {include:["query"],where:{published:true}}
-
-/// Users can only update or delete their own records
-/// @pothos-generator where {include:["update","delete"],where:{authorId:"%%USER%%"}}
-```
-
-#### 4. `order` - Default sort order
-
-Specifies default sorting for queries.
-
-```prisma
-/// @pothos-generator order {orderBy:{title:"asc"}}
-```
-
-#### 5. `limit` - Limit query result count
-
-Caps the maximum number of items returned, preventing denial-of-service from unbounded queries.
-
-```prisma
-/// Cap to 50 items maximum
-/// @pothos-generator limit {limit:50}
-```
-
-#### 6. `input-field` - Control allowed input fields
-
-Controls which fields can be specified in mutation input arguments.
-
-```prisma
-/// Exclude internal fields from creation input
-/// @pothos-generator input-field {fields:{exclude:["id","createdAt","updatedAt"]}}
-```
-
-#### 7. `input-data` - Auto-fill mutation data
-
-Injects values into the data being saved. Values can use placeholders replaced by the `replace` builder option.
-
-```prisma
-/// Automatically set authorId from logged-in user
-/// @pothos-generator input-data {data:{authorId:"%%USER%%"}}
-```
-
-#### 8. `option` - Pass Pothos field options
-
-Passes custom options directly to Pothos field definitions (e.g., ScopeAuth options).
-
-```prisma
-/// @pothos-generator option {include:["mutation"],option:{authScopes:{authenticated:true}}}
-```
-
-#### 9. `readable` (Field directive) - Field visibility & access
-
-Placed on individual model fields to restrict read access.
-
-```prisma
-model User {
-  id    String @id @default(uuid())
-  email String @unique
-
-  /// Only ADMIN can read roles
-  /// @pothos-generator readable ["ADMIN"]
-  roles String[]
-
-  /// Invisible in GraphQL schema (removed completely)
-  /// @pothos-generator readable []
-  secretToken String
-}
-```
-
-#### 10. `writable` (Field directive) - Field mutation access
-
-Placed on individual model fields to restrict or disable write access in mutations (`createOne`, `createMany`, `updateOne`, `upsertOne`).
-
-- Setting `writable false` completely omits the field from all GraphQL input types.
-- Setting `writable ["ADMIN"]` (or `{ authority: ["ADMIN"] }`) validates user authority at mutation runtime and rejects unauthorized writes.
-
-```prisma
-model User {
-  id    String @id @default(uuid())
-  email String @unique
-
-  /// Never allow writing via mutations (excluded from input types)
-  /// @pothos-generator writable false
-  createdAt DateTime @default(now())
-
-  /// Only ADMIN can update or create with this field
-  /// @pothos-generator writable ["ADMIN"]
-  roles String[]
-}
-```
-
----
-
-## Code API: Dynamic Model Extensions
-
-You can also customize directives and add custom fields programmatically in TypeScript:
-
-### Adding Custom Fields to a Model
-
-```typescript
-builder.addModelFields("User", {
-  fullName: (t) =>
-    t.string({
-      resolve: (parent) => `${parent.firstName} ${parent.lastName}`,
-    }),
-});
-```
-
-### Adding Directives via Code
-
-```typescript
-// Restrict operations
-builder.addModelOperations("User", {
-  include: ["createOne", "updateOne", "findMany"],
-});
-
-// Add field directives
-builder.addFieldDirectives("User", "roles", "readable", ["ADMIN"]);
-
-// Add model options
-builder.addModelOptions(
-  "User",
-  { include: ["mutation"] },
-  { authScopes: { ADMIN: true } }
-);
-
-// Parameter interceptor callback
-builder.addModelParameterCallback((params, generatorParams) => {
-  if (generatorParams.modelName === "Post" && generatorParams.operationPrefix === "createOne") {
-    return {
-      ...params,
-      input: {
-        ...params.input,
-        authorId: generatorParams.params.ctx.user?.id,
-      },
-    };
-  }
-  return params;
-});
-```
-
----
-
-## Sample Projects
-
-- [next-pothos (Next.js)](https://github.com/SoraKumo001/next-pothos) - Deployed on [Vercel](https://next-pothos.vercel.app/)
-- [nest-pothos (NestJS)](https://github.com/SoraKumo001/nest-pothos) - Deployed on [Render](https://nest-pothos.onrender.com)
 
 ## License
 

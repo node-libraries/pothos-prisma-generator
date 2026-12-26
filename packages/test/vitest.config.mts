@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    fileParallelism: false,
     include: ["test/tests/**/*.spec.ts"],
     testTimeout: 20000,
     hookTimeout: 20000,
@@ -25,7 +26,6 @@ export default defineConfig({
       provider: "v8",
       reportsDirectory: "./test/coverage",
       include: ["pothos-prisma-generator/src/**"],
-      exclude: ["**/PrismaCrudGenerator.ts"],
     },
   },
 });

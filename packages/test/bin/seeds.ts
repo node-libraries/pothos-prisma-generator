@@ -1,89 +1,90 @@
-import { Role } from "@prisma/client";
-import { createPrismaClient } from "../libs/client";
+import crypto from "node:crypto";
+import { createPrismaClient } from "../libs/client.js";
 
-export const prisma = createPrismaClient();
+const db = createPrismaClient();
 
-const formatNumber = (num: number) => {
-  return num.toString().padStart(2, "0");
-};
+const formatNumber = (num: number) => num.toString().padStart(2, "0");
 
-const main = async () => {
-  // add user
+async function main() {
+  try {
+    const existingUsers = await db.orm.public.User.all();
+    let users = existingUsers;
+    if (users.length === 0) {
+      users = await db.orm.public.User.createAll([
+        {
+          id: crypto.randomUUID(),
+          name: "admin",
+          email: "admin@example.com",
+          role: "ADMIN",
+        },
+        {
+          id: crypto.randomUUID(),
+          name: "example",
+          email: "example@example.com",
+          role: "USER",
+        },
+      ]);
+    }
 
-  const users = await prisma.user.count().then(async (count) => {
-    if (!count) {
-      return prisma.$transaction(
-        [
-          {
-            name: "admin",
-            email: "admin@example.com",
-            roles: ["ADMIN", "USER"] satisfies Role[],
-          },
-          { name: "example", email: "example@example.com" },
-        ].map((data) => {
-          return prisma.user.create({
-            data,
-          });
-        }),
+    let categories = await db.orm.public.Category.all();
+    if (categories.length === 0) {
+      categories = await db.orm.public.Category.createAll(
+        Array.from({ length: 10 }, (_, i) => ({
+          id: crypto.randomUUID(),
+          name: `Category${formatNumber(i + 1)}`,
+        })),
       );
     }
-    return prisma.category.findMany();
-  });
 
-  // add category
-  const categories = await prisma.category.count().then(async (count) => {
-    if (!count) {
-      await prisma.category.createMany({
-        data: Array(10)
-          .fill(0)
-          .map((_, i) => ({ name: `Category${formatNumber(i + 1)}` })),
-      });
-    }
-    return prisma.category.findMany();
-  });
-  // add post
-  await prisma.post.count().then(async (count) => {
-    if (!count) {
-      for (let i = 0; i < 30; i++) {
-        await prisma.post.create({
-          data: {
-            title: `Post${formatNumber(i + 1)}`,
-            content: `Post${formatNumber(i + 1)} content`,
-            authorId: users[1].id,
-            published: i % 4 !== 0,
-            categories: {
-              connect: [
-                { id: categories[i % 2].id },
-                { id: categories[i % 10].id },
-              ],
-            },
-          },
-        });
+    const existingPosts = await db.orm.public.Post.all();
+    if (existingPosts.length === 0) {
+      const posts = await db.orm.public.Post.createAll(
+        Array.from({ length: 30 }, (_, i) => ({
+          id: crypto.randomUUID(),
+          title: `Post${formatNumber(i + 1)}`,
+          content: `Post${formatNumber(i + 1)} content`,
+          authorId: users[1]!.id,
+          published: i % 4 !== 0,
+        })),
+      );
+
+      const postCategories: { postId: string; categoryId: string }[] = [];
+      for (let i = 0; i < posts.length; i++) {
+        const c1 = categories[i % 2]!.id;
+        const c2 = categories[i % 10]!.id;
+        postCategories.push({ postId: posts[i]!.id, categoryId: c1 });
+        if (c2 !== c1) {
+          postCategories.push({ postId: posts[i]!.id, categoryId: c2 });
+        }
       }
+      await db.orm.public.PostCategory.createAll(postCategories);
     }
-  });
 
-  // add TypeTest
-  await prisma.typeTest.count().then(async (count) => {
-    if (!count) {
-      await prisma.typeTest.createMany({
-        data: [
-          {
-            role: "USER",
-            scalarList: ["item1", "item2", "item3"],
-          },
-          {
-            role: "ADMIN",
-            scalarList: ["admin1", "admin2"],
-          },
-          {
-            role: "USER",
-            scalarList: [],
-          },
-        ],
-      });
+    const existingTypeTests = await db.orm.public.TypeTest.all();
+    if (existingTypeTests.length === 0) {
+      await db.orm.public.TypeTest.createAll([
+        {
+          id: crypto.randomUUID(),
+          role: "USER",
+          scalarList: ["item1", "item2", "item3"],
+        },
+        {
+          id: crypto.randomUUID(),
+          role: "ADMIN",
+          scalarList: ["admin1", "admin2"],
+        },
+        {
+          id: crypto.randomUUID(),
+          role: "USER",
+          scalarList: [],
+        },
+      ]);
     }
-  });
-};
 
-main();
+    console.log("Seeded database successfully");
+  } finally {
+    await db.close();
+  }
+}
+
+await main();

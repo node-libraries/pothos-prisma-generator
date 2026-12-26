@@ -1,34 +1,185 @@
+input ArrayStringInputOperator {
+  contains: [String!]
+  endsWith: [String!]
+  eq: [String!]
+  gt: [String!]
+  gte: [String!]
+  icontains: [String!]
+  iendsWith: [String!]
+  ilike: [String!]
+  isNotNull: Boolean
+  isNull: Boolean
+  istartsWith: [String!]
+  like: [String!]
+  lt: [String!]
+  lte: [String!]
+  ne: [String!]
+  notContains: [String!]
+  notIcontains: [String!]
+  notIlike: [String!]
+  notLike: [String!]
+  startsWith: [String!]
+}
+
 """
 The `BigInt` scalar type represents non-fractional signed whole numeric values.
 """
 scalar BigInt
 
+input BooleanInputOperator {
+  contains: Boolean
+  endsWith: Boolean
+  eq: Boolean
+  gt: Boolean
+  gte: Boolean
+  icontains: Boolean
+  iendsWith: Boolean
+  ilike: Boolean
+  in: [Boolean!]
+  isNotNull: Boolean
+  isNull: Boolean
+  istartsWith: Boolean
+  like: Boolean
+  lt: Boolean
+  lte: Boolean
+  ne: Boolean
+  notContains: Boolean
+  notIcontains: Boolean
+  notIlike: Boolean
+  notIn: [Boolean!]
+  notLike: Boolean
+  startsWith: Boolean
+}
+
 """The `Byte` scalar type represents byte value as a Buffer"""
 scalar Bytes
+
+type Category {
+  createdAt: DateTime!
+  id: String!
+  name: String!
+  posts(limit: Int, offset: Int, orderBy: [PostCategoryOrderBy!], where: PostCategoryWhere): [PostCategory!]!
+  postsCount(where: PostCategoryWhere): Int!
+  updatedAt: DateTime!
+}
+
+input CategoryCreate {
+  createdAt: DateTime
+  id: String!
+  name: String!
+  posts: Category_posts
+  updatedAt: DateTime
+}
+
+input CategoryOrderBy {
+  createdAt: OrderBy
+  id: OrderBy
+  name: OrderBy
+  updatedAt: OrderBy
+}
+
+input CategoryUpdate {
+  createdAt: DateTime
+  id: String
+  name: String
+  posts: Category_posts
+  updatedAt: DateTime
+}
+
+input CategoryWhere {
+  AND: [CategoryWhere!]
+  NOT: CategoryWhere
+  OR: [CategoryWhere!]
+  createdAt: DateTimeInputOperator
+  id: StringInputOperator
+  name: StringInputOperator
+  posts: PostCategoryWhere
+  updatedAt: DateTimeInputOperator
+}
+
+input Category_posts {
+  create: [Category_postsCreate!]
+  set: [Category_postsSet!]
+}
+
+input Category_postsCreate {
+  postId: String!
+}
+
+input Category_postsSet {
+  categoryId: String!
+  postId: String!
+}
+
+"""
+A date string, such as 2007-12-03, compliant with the `full-date` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
+"""
+scalar Date
 
 """
 A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
 """
 scalar DateTime
 
+input DateTimeInputOperator {
+  contains: DateTime
+  endsWith: DateTime
+  eq: DateTime
+  gt: DateTime
+  gte: DateTime
+  icontains: DateTime
+  iendsWith: DateTime
+  ilike: DateTime
+  in: [DateTime!]
+  isNotNull: Boolean
+  isNull: Boolean
+  istartsWith: DateTime
+  like: DateTime
+  lt: DateTime
+  lte: DateTime
+  ne: DateTime
+  notContains: DateTime
+  notIcontains: DateTime
+  notIlike: DateTime
+  notIn: [DateTime!]
+  notLike: DateTime
+  startsWith: DateTime
+}
+
+"""Arbitrary-precision decimal scalar"""
+scalar Decimal
+
 """
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
 """
 scalar Json @specifiedBy(url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf")
 
-"""
-A field whose value is a hexadecimal: https://en.wikipedia.org/wiki/Hexadecimal.
-"""
-scalar Decimal
-
-enum StringFilterMode {
-  Default
-  Insensitive
-}
-
-enum Role {
-  ADMIN
-  USER
+type Mutation {
+  createManyCategory(input: [CategoryCreate!]!): [Category!]!
+  createManyPost(input: [PostCreate!]!): [Post!]!
+  createManyPostCategory(input: [PostCategoryCreate!]!): [PostCategory!]!
+  createManyTypeTest(input: [TypeTestCreate!]!): [TypeTest!]!
+  createManyUser(input: [UserCreate!]!): [User!]!
+  createOneCategory(input: CategoryCreate!): Category!
+  createOnePost(input: PostCreate!): Post!
+  createOnePostCategory(input: PostCategoryCreate!): PostCategory!
+  createOneTypeTest(input: TypeTestCreate!): TypeTest!
+  createOneUser(input: UserCreate!): User!
+  deleteCategory(where: CategoryWhere): [Category!]!
+  deletePost(where: PostWhere): [Post!]!
+  deletePostCategory(where: PostCategoryWhere): [PostCategory!]!
+  deleteTypeTest(where: TypeTestWhere): [TypeTest!]!
+  deleteUser(where: UserWhere): [User!]!
+  updateCategory(input: CategoryUpdate!, where: CategoryWhere): [Category!]!
+  updatePost(input: PostUpdate!, where: PostWhere): [Post!]!
+  updatePostCategory(input: PostCategoryUpdate!, where: PostCategoryWhere): [PostCategory!]!
+  updateTypeTest(input: TypeTestUpdate!, where: TypeTestWhere): [TypeTest!]!
+  updateUser(input: UserUpdate!, where: UserWhere): [User!]!
+  upsertOneCategory(input: CategoryCreate!): Category!
+  upsertOnePost(input: PostCreate!): Post!
+  upsertOnePostCategory(input: PostCategoryCreate!): PostCategory!
+  upsertOneTypeTest(input: TypeTestCreate!): TypeTest!
+  upsertOneUser(input: UserCreate!): User!
 }
 
 enum OrderBy {
@@ -36,206 +187,230 @@ enum OrderBy {
   Desc
 }
 
-enum PostDistinctEnum {
-  id
-  published
-  title
-  content
-  authorId
-  createdAt
-  updatedAt
-  publishedAt
+type Post {
+  author: User
+  authorId: String
+  categories(limit: Int, offset: Int, orderBy: [PostCategoryOrderBy!], where: PostCategoryWhere): [PostCategory!]!
+  categoriesCount(where: PostCategoryWhere): Int!
+  content: String!
+  createdAt: DateTime!
+  id: String!
+  published: Boolean!
+  publishedAt: DateTime!
+  title: String!
+  updatedAt: DateTime!
 }
 
-enum CategoryDistinctEnum {
-  id
-  name
-  createdAt
-  updatedAt
+type PostCategory {
+  category: Category!
+  categoryId: String!
+  post: Post!
+  postId: String!
 }
 
-enum UserDistinctEnum {
-  id
-  email
-  name
-  roles
-  createdAt
-  updatedAt
+input PostCategoryCreate {
+  category: PostCategory_category
+  categoryId: String!
+  post: PostCategory_post
+  postId: String!
 }
 
-enum TypeTestDistinctEnum {
-  id
-  scalarList
-  role
+input PostCategoryOrderBy {
+  categoryId: OrderBy
+  postId: OrderBy
 }
 
-input PostFilter {
-  AND: [PostFilter!]
-  OR: [PostFilter!]
-  NOT: PostFilter
-  id: StringFilter
-  published: BooleanFilter
-  title: StringFilter
-  content: StringFilter
-  author: UserFilter
-  authorId: StringFilter
-  categories: CategoryListFilter
-  createdAt: DateTimeFilter
-  updatedAt: DateTimeFilter
-  publishedAt: DateTimeFilter
+input PostCategoryUpdate {
+  category: PostCategory_category
+  categoryId: String
+  post: PostCategory_post
+  postId: String
 }
 
-input StringFilter {
-  equals: String
-  in: [String!]
-  notIn: [String!]
-  not: StringFilter
-  is: String
-  isNot: String
-  contains: String
-  startsWith: String
-  endsWith: String
-  mode: StringFilterMode
-  lt: String
-  lte: String
-  gt: String
-  gte: String
+input PostCategoryWhere {
+  AND: [PostCategoryWhere!]
+  NOT: PostCategoryWhere
+  OR: [PostCategoryWhere!]
+  category: CategoryWhere
+  categoryId: StringInputOperator
+  post: PostWhere
+  postId: StringInputOperator
 }
 
-input BooleanFilter {
-  equals: Boolean
-  in: [Boolean!]
-  notIn: [Boolean!]
-  not: BooleanFilter
-  is: Boolean
-  isNot: Boolean
+input PostCategory_category {
+  set: PostCategory_categorySet
 }
 
-input UserFilter {
-  AND: [UserFilter!]
-  OR: [UserFilter!]
-  NOT: UserFilter
-  id: StringFilter
-  email: StringFilter
-  name: StringFilter
-  posts: PostListFilter
-  roles: RoleListFilter
-  createdAt: DateTimeFilter
-  updatedAt: DateTimeFilter
+input PostCategory_categorySet {
+  id: String!
 }
 
-input PostListFilter {
-  every: PostFilter
-  some: PostFilter
-  none: PostFilter
+input PostCategory_post {
+  set: PostCategory_postSet
 }
 
-input RoleListFilter {
-  has: Role
-  hasSome: [Role!]
-  hasEvery: [Role!]
-  isEmpty: Boolean
-  equals: [Role!]
+input PostCategory_postSet {
+  id: String!
 }
 
-input DateTimeFilter {
-  equals: DateTime
-  in: [DateTime!]
-  notIn: [DateTime!]
-  not: DateTimeFilter
-  is: DateTime
-  isNot: DateTime
-  lt: DateTime
-  lte: DateTime
-  gt: DateTime
-  gte: DateTime
-}
-
-input CategoryFilter {
-  AND: [CategoryFilter!]
-  OR: [CategoryFilter!]
-  NOT: CategoryFilter
-  id: StringFilter
-  name: StringFilter
-  posts: PostListFilter
-  createdAt: DateTimeFilter
-  updatedAt: DateTimeFilter
-}
-
-input CategoryListFilter {
-  every: CategoryFilter
-  some: CategoryFilter
-  none: CategoryFilter
+input PostCreate {
+  author: Post_author
+  authorId: String
+  categories: Post_categories
+  content: String
+  createdAt: DateTime
+  id: String!
+  published: Boolean
+  publishedAt: DateTime
+  title: String
+  updatedAt: DateTime
 }
 
 input PostOrderBy {
+  authorId: OrderBy
+  content: OrderBy
+  createdAt: OrderBy
   id: OrderBy
   published: OrderBy
-  title: OrderBy
-  content: OrderBy
-  author: UserOrderBy
-  authorId: OrderBy
-  createdAt: OrderBy
-  updatedAt: OrderBy
   publishedAt: OrderBy
-}
-
-input UserOrderBy {
-  id: OrderBy
-  email: OrderBy
-  name: OrderBy
-  createdAt: OrderBy
+  title: OrderBy
   updatedAt: OrderBy
 }
 
-input PostUniqueFilter {
+input PostUpdate {
+  author: Post_author
+  authorId: String
+  categories: Post_categories
+  content: String
+  createdAt: DateTime
   id: String
+  published: Boolean
+  publishedAt: DateTime
+  title: String
+  updatedAt: DateTime
 }
 
-input CategoryOrderBy {
-  id: OrderBy
-  name: OrderBy
-  createdAt: OrderBy
-  updatedAt: OrderBy
+input PostWhere {
+  AND: [PostWhere!]
+  NOT: PostWhere
+  OR: [PostWhere!]
+  author: UserWhere
+  authorId: StringInputOperator
+  categories: PostCategoryWhere
+  content: StringInputOperator
+  createdAt: DateTimeInputOperator
+  id: StringInputOperator
+  published: BooleanInputOperator
+  publishedAt: DateTimeInputOperator
+  title: StringInputOperator
+  updatedAt: DateTimeInputOperator
 }
 
-input CategoryUniqueFilter {
-  id: String
+input Post_author {
+  set: Post_authorSet
 }
 
-input TypeTestFilter {
-  AND: [TypeTestFilter!]
-  OR: [TypeTestFilter!]
-  NOT: TypeTestFilter
-  id: StringFilter
-  scalarList: StringListFilter
-  role: RoleFilter
+input Post_authorSet {
+  id: String!
 }
 
-input StringListFilter {
-  has: String
-  hasSome: [String!]
-  hasEvery: [String!]
-  isEmpty: Boolean
-  equals: [String!]
+input Post_categories {
+  create: [Post_categoriesCreate!]
+  set: [Post_categoriesSet!]
 }
 
-input RoleFilter {
-  equals: Role
+input Post_categoriesCreate {
+  categoryId: String!
+}
+
+input Post_categoriesSet {
+  categoryId: String!
+  postId: String!
+}
+
+type Query {
+  countCategory(where: CategoryWhere): Int!
+  countPost(where: PostWhere): Int!
+  countPostCategory(where: PostCategoryWhere): Int!
+  countTypeTest(where: TypeTestWhere): Int!
+  countUser(where: UserWhere): Int!
+  findFirstCategory(offset: Int, orderBy: [CategoryOrderBy!], where: CategoryWhere): Category
+  findFirstPost(offset: Int, orderBy: [PostOrderBy!], where: PostWhere): Post
+  findFirstPostCategory(offset: Int, orderBy: [PostCategoryOrderBy!], where: PostCategoryWhere): PostCategory
+  findFirstTypeTest(offset: Int, orderBy: [TypeTestOrderBy!], where: TypeTestWhere): TypeTest
+  findFirstUser(offset: Int, orderBy: [UserOrderBy!], where: UserWhere): User
+  findManyCategory(limit: Int, offset: Int, orderBy: [CategoryOrderBy!], where: CategoryWhere): [Category!]!
+  findManyPost(limit: Int, offset: Int, orderBy: [PostOrderBy!], where: PostWhere): [Post!]!
+  findManyPostCategory(limit: Int, offset: Int, orderBy: [PostCategoryOrderBy!], where: PostCategoryWhere): [PostCategory!]!
+  findManyTypeTest(limit: Int, offset: Int, orderBy: [TypeTestOrderBy!], where: TypeTestWhere): [TypeTest!]!
+  findManyUser(limit: Int, offset: Int, orderBy: [UserOrderBy!], where: UserWhere): [User!]!
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+input RoleInputOperator {
+  contains: Role
+  endsWith: Role
+  eq: Role
+  gt: Role
+  gte: Role
+  icontains: Role
+  iendsWith: Role
+  ilike: Role
   in: [Role!]
+  isNotNull: Boolean
+  isNull: Boolean
+  istartsWith: Role
+  like: Role
+  lt: Role
+  lte: Role
+  ne: Role
+  notContains: Role
+  notIcontains: Role
+  notIlike: Role
   notIn: [Role!]
-  not: RoleFilter
-  is: Role
-  isNot: Role
+  notLike: Role
+  startsWith: Role
 }
 
-input UserUniqueFilter {
-  id: String
-  email: String
+input StringInputOperator {
+  contains: String
+  endsWith: String
+  eq: String
+  gt: String
+  gte: String
+  icontains: String
+  iendsWith: String
+  ilike: String
+  in: [String!]
+  isNotNull: Boolean
+  isNull: Boolean
+  istartsWith: String
+  like: String
+  lt: String
+  lte: String
+  ne: String
+  notContains: String
+  notIcontains: String
+  notIlike: String
+  notIn: [String!]
+  notLike: String
+  startsWith: String
 }
 
-input TypeTestUniqueFilter {
-  id: String
+type TypeTest {
+  id: String!
+  role: Role!
+  scalarList: [String!]!
+}
+
+input TypeTestCreate {
+  id: String!
+  role: Role!
+  scalarList: [String!]!
 }
 
 input TypeTestOrderBy {
@@ -243,403 +418,89 @@ input TypeTestOrderBy {
   role: OrderBy
 }
 
-input UserCreateInput {
+input TypeTestUpdate {
   id: String
-  email: String!
-  name: String
-  posts: UserCreatePostsRelationInput
-  roles: [Role!]
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input UserCreatePostsRelationInput {
-  create: [PostCreateWithoutAuthorInput!]
-  connect: [PostUniqueFilter!]
-}
-
-input PostCreateWithoutAuthorInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  categories: PostCreateCategoriesRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input PostCreateCategoriesRelationInput {
-  create: [CategoryCreateWithoutPostsInput!]
-  connect: [CategoryUniqueFilter!]
-}
-
-input CategoryCreateWithoutPostsInput {
-  id: String
-  name: String!
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input PostCreateInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  author: PostCreateAuthorRelationInput
-  categories: PostCreateCategoriesRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input PostCreateAuthorRelationInput {
-  create: UserCreateWithoutPostsInput
-  connect: UserUniqueFilter
-}
-
-input UserCreateWithoutPostsInput {
-  id: String
-  email: String!
-  name: String
-  roles: [Role!]
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input CategoryCreateInput {
-  id: String
-  name: String!
-  posts: CategoryCreatePostsRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input CategoryCreatePostsRelationInput {
-  create: [PostCreateWithoutCategoriesInput!]
-  connect: [PostUniqueFilter!]
-}
-
-input PostCreateWithoutCategoriesInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  author: PostCreateAuthorRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input TypeTestCreateInput {
-  id: String
-  scalarList: [String!]
-  role: Role!
-}
-
-input UserCreateManyInput {
-  id: String
-  email: String!
-  name: String
-  roles: [Role!]
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input PostCreateManyInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  authorId: String
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input CategoryCreateManyInput {
-  id: String
-  name: String!
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input TypeTestCreateManyInput {
-  id: String
-  scalarList: [String!]
-  role: Role!
-}
-
-input UserUpdateInput {
-  id: String
-  email: String
-  name: String
-  posts: UserUpdatePostsRelationInput
-  roles: [Role!]
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input UserUpdatePostsRelationInput {
-  create: [PostCreateWithoutAuthorInput!]
-  set: [PostUniqueFilter!]
-  disconnect: [PostUniqueFilter!]
-  delete: [PostUniqueFilter!]
-  connect: [PostUniqueFilter!]
-  update: [UserUpdatePostsRelationInputUpdate!]
-  updateMany: [UserUpdatePostsRelationInputUpdateMany!]
-  deleteMany: [PostWithoutAuthorFilter!]
-}
-
-input PostUpdateWithoutAuthorInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  categories: PostUpdateCategoriesRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input PostUpdateCategoriesRelationInput {
-  create: [CategoryCreateWithoutPostsInput!]
-  set: [CategoryUniqueFilter!]
-  disconnect: [CategoryUniqueFilter!]
-  delete: [CategoryUniqueFilter!]
-  connect: [CategoryUniqueFilter!]
-  update: [PostUpdateCategoriesRelationInputUpdate!]
-  updateMany: [PostUpdateCategoriesRelationInputUpdateMany!]
-  deleteMany: [CategoryWithoutPostsFilter!]
-}
-
-input CategoryUpdateWithoutPostsInput {
-  id: String
-  name: String
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input CategoryWithoutPostsFilter {
-  AND: [CategoryWithoutPostsFilter!]
-  OR: [CategoryWithoutPostsFilter!]
-  NOT: CategoryWithoutPostsFilter
-  id: StringFilter
-  name: StringFilter
-  createdAt: DateTimeFilter
-  updatedAt: DateTimeFilter
-}
-
-input PostUpdateCategoriesRelationInputUpdate {
-  where: CategoryUniqueFilter
-  data: CategoryUpdateWithoutPostsInput
-}
-
-input PostUpdateCategoriesRelationInputUpdateMany {
-  where: CategoryWithoutPostsFilter
-  data: CategoryUpdateWithoutPostsInput
-}
-
-input PostWithoutAuthorFilter {
-  AND: [PostWithoutAuthorFilter!]
-  OR: [PostWithoutAuthorFilter!]
-  NOT: PostWithoutAuthorFilter
-  id: StringFilter
-  published: BooleanFilter
-  title: StringFilter
-  content: StringFilter
-  categories: CategoryListFilter
-  createdAt: DateTimeFilter
-  updatedAt: DateTimeFilter
-  publishedAt: DateTimeFilter
-}
-
-input UserUpdatePostsRelationInputUpdate {
-  where: PostUniqueFilter
-  data: PostUpdateWithoutAuthorInput
-}
-
-input UserUpdatePostsRelationInputUpdateMany {
-  where: PostWithoutAuthorFilter
-  data: PostUpdateWithoutAuthorInput
-}
-
-input PostUpdateInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  author: PostUpdateAuthorRelationInput
-  categories: PostUpdateCategoriesRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input PostUpdateAuthorRelationInput {
-  create: UserCreateWithoutPostsInput
-  update: UserUpdateWithoutPostsInput
-  connect: UserUniqueFilter
-  disconnect: Boolean
-  delete: Boolean
-}
-
-input UserUpdateWithoutPostsInput {
-  id: String
-  email: String
-  name: String
-  roles: [Role!]
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input CategoryUpdateInput {
-  id: String
-  name: String
-  posts: CategoryUpdatePostsRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-
-input CategoryUpdatePostsRelationInput {
-  create: [PostCreateWithoutCategoriesInput!]
-  set: [PostUniqueFilter!]
-  disconnect: [PostUniqueFilter!]
-  delete: [PostUniqueFilter!]
-  connect: [PostUniqueFilter!]
-  update: [CategoryUpdatePostsRelationInputUpdate!]
-  updateMany: [CategoryUpdatePostsRelationInputUpdateMany!]
-  deleteMany: [PostWithoutCategoriesFilter!]
-}
-
-input PostUpdateWithoutCategoriesInput {
-  id: String
-  published: Boolean
-  title: String
-  content: String
-  author: PostUpdateAuthorRelationInput
-  createdAt: DateTime
-  updatedAt: DateTime
-  publishedAt: DateTime
-}
-
-input PostWithoutCategoriesFilter {
-  AND: [PostWithoutCategoriesFilter!]
-  OR: [PostWithoutCategoriesFilter!]
-  NOT: PostWithoutCategoriesFilter
-  id: StringFilter
-  published: BooleanFilter
-  title: StringFilter
-  content: StringFilter
-  author: UserFilter
-  authorId: StringFilter
-  createdAt: DateTimeFilter
-  updatedAt: DateTimeFilter
-  publishedAt: DateTimeFilter
-}
-
-input CategoryUpdatePostsRelationInputUpdate {
-  where: PostUniqueFilter
-  data: PostUpdateWithoutCategoriesInput
-}
-
-input CategoryUpdatePostsRelationInputUpdateMany {
-  where: PostWithoutCategoriesFilter
-  data: PostUpdateWithoutCategoriesInput
-}
-
-input TypeTestUpdateInput {
-  id: String
-  scalarList: [String!]
   role: Role
+  scalarList: [String!]
+}
+
+input TypeTestWhere {
+  AND: [TypeTestWhere!]
+  NOT: TypeTestWhere
+  OR: [TypeTestWhere!]
+  id: StringInputOperator
+  role: RoleInputOperator
+  scalarList: ArrayStringInputOperator
 }
 
 type User {
-  id: ID!
+  createdAt: DateTime!
   email: String!
+  id: String!
   name: String!
-  posts(filter: PostFilter, orderBy: [PostOrderBy!], cursor: PostUniqueFilter, distinct: [PostDistinctEnum!], limit: Int, offset: Int): [Post!]!
-  postsCount(filter: PostFilter): Int!
-  roles: [Role!]!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-}
-
-type Post {
-  id: ID!
-  published: Boolean!
-  title: String!
-  content: String!
-  author: User
-  authorId: String
-  categories(filter: CategoryFilter, orderBy: [CategoryOrderBy!], cursor: CategoryUniqueFilter, distinct: [CategoryDistinctEnum!], limit: Int, offset: Int): [Category!]!
-  categoriesCount(filter: CategoryFilter): Int!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-  publishedAt: DateTime!
-}
-
-type Category {
-  id: ID!
-  name: String!
-  posts(filter: PostFilter, orderBy: [PostOrderBy!], cursor: PostUniqueFilter, distinct: [PostDistinctEnum!], limit: Int, offset: Int): [Post!]!
-  postsCount(filter: PostFilter): Int!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-}
-
-type TypeTest {
-  id: ID!
-  scalarList: [String!]!
+  posts(limit: Int, offset: Int, orderBy: [PostOrderBy!], where: PostWhere): [Post!]!
+  postsCount(where: PostWhere): Int!
   role: Role!
+  updatedAt: DateTime!
 }
 
-type Query {
-  countUser(filter: UserFilter): Int!
-  countPost(filter: PostFilter): Int!
-  countCategory(filter: CategoryFilter): Int!
-  countTypeTest(filter: TypeTestFilter): Int!
-  findUniqueUser(filter: UserUniqueFilter!): User!
-  findUniquePost(filter: PostUniqueFilter!): Post!
-  findUniqueCategory(filter: CategoryUniqueFilter!): Category!
-  findUniqueTypeTest(filter: TypeTestUniqueFilter!): TypeTest!
-  findFirstUser(filter: UserFilter, orderBy: [UserOrderBy!], cursor: UserUniqueFilter, distinct: [UserDistinctEnum!]): User
-  findFirstPost(filter: PostFilter, orderBy: [PostOrderBy!], cursor: PostUniqueFilter, distinct: [PostDistinctEnum!]): Post
-  findFirstCategory(filter: CategoryFilter, orderBy: [CategoryOrderBy!], cursor: CategoryUniqueFilter, distinct: [CategoryDistinctEnum!]): Category
-  findFirstTypeTest(filter: TypeTestFilter, orderBy: [TypeTestOrderBy!], cursor: TypeTestUniqueFilter, distinct: [TypeTestDistinctEnum!]): TypeTest
-  findManyUser(filter: UserFilter, orderBy: [UserOrderBy!], cursor: UserUniqueFilter, distinct: [UserDistinctEnum!], limit: Int, offset: Int): [User!]!
-  findManyPost(filter: PostFilter, orderBy: [PostOrderBy!], cursor: PostUniqueFilter, distinct: [PostDistinctEnum!], limit: Int, offset: Int): [Post!]!
-  findManyCategory(filter: CategoryFilter, orderBy: [CategoryOrderBy!], cursor: CategoryUniqueFilter, distinct: [CategoryDistinctEnum!], limit: Int, offset: Int): [Category!]!
-  findManyTypeTest(filter: TypeTestFilter, orderBy: [TypeTestOrderBy!], cursor: TypeTestUniqueFilter, distinct: [TypeTestDistinctEnum!], limit: Int, offset: Int): [TypeTest!]!
+input UserCreate {
+  createdAt: DateTime
+  email: String!
+  id: String!
+  name: String
+  posts: User_posts
+  role: Role
+  updatedAt: DateTime
 }
 
-type Mutation {
-  createOneUser(input: UserCreateInput!): User!
-  createOnePost(input: PostCreateInput!): Post!
-  createOneCategory(input: CategoryCreateInput!): Category!
-  createOneTypeTest(input: TypeTestCreateInput!): TypeTest!
-  createManyUser(input: [UserCreateManyInput!]!): Int!
-  createManyPost(input: [PostCreateManyInput!]!): Int!
-  createManyCategory(input: [CategoryCreateManyInput!]!): Int!
-  createManyTypeTest(input: [TypeTestCreateManyInput!]!): Int!
-  updateOneUser(where: UserUniqueFilter!, data: UserUpdateInput!): User!
-  updateOnePost(where: PostUniqueFilter!, data: PostUpdateInput!): Post!
-  updateOneCategory(where: CategoryUniqueFilter!, data: CategoryUpdateInput!): Category!
-  updateOneTypeTest(where: TypeTestUniqueFilter!, data: TypeTestUpdateInput!): TypeTest!
-  updateManyUser(where: UserFilter!, data: UserUpdateInput!): Int!
-  updateManyPost(where: PostFilter!, data: PostUpdateInput!): Int!
-  updateManyCategory(where: CategoryFilter!, data: CategoryUpdateInput!): Int!
-  updateManyTypeTest(where: TypeTestFilter!, data: TypeTestUpdateInput!): Int!
-  deleteOneUser(where: UserUniqueFilter!): User!
-  deleteOnePost(where: PostUniqueFilter!): Post!
-  deleteOneCategory(where: CategoryUniqueFilter!): Category!
-  deleteOneTypeTest(where: TypeTestUniqueFilter!): TypeTest!
-  deleteManyUser(where: UserFilter!): Int!
-  deleteManyPost(where: PostFilter!): Int!
-  deleteManyCategory(where: CategoryFilter!): Int!
-  deleteManyTypeTest(where: TypeTestFilter!): Int!
-  upsertOneUser(where: UserUniqueFilter!, create: UserCreateInput!, update: UserUpdateInput!): User!
-  upsertOnePost(where: PostUniqueFilter!, create: PostCreateInput!, update: PostUpdateInput!): Post!
-  upsertOneCategory(where: CategoryUniqueFilter!, create: CategoryCreateInput!, update: CategoryUpdateInput!): Category!
-  upsertOneTypeTest(where: TypeTestUniqueFilter!, create: TypeTestCreateInput!, update: TypeTestUpdateInput!): TypeTest!
+input UserOrderBy {
+  createdAt: OrderBy
+  email: OrderBy
+  id: OrderBy
+  name: OrderBy
+  role: OrderBy
+  updatedAt: OrderBy
+}
+
+input UserUpdate {
+  createdAt: DateTime
+  email: String
+  id: String
+  name: String
+  posts: User_posts
+  role: Role
+  updatedAt: DateTime
+}
+
+input UserWhere {
+  AND: [UserWhere!]
+  NOT: UserWhere
+  OR: [UserWhere!]
+  createdAt: DateTimeInputOperator
+  email: StringInputOperator
+  id: StringInputOperator
+  name: StringInputOperator
+  posts: PostWhere
+  role: RoleInputOperator
+  updatedAt: DateTimeInputOperator
+}
+
+input User_posts {
+  create: [User_postsCreate!]
+  set: [User_postsSet!]
+}
+
+input User_postsCreate {
+  content: String
+  createdAt: DateTime
+  id: String!
+  published: Boolean
+  publishedAt: DateTime
+  title: String
+  updatedAt: DateTime
+}
+
+input User_postsSet {
+  id: String!
 }

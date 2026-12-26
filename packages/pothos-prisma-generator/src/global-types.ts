@@ -1,111 +1,219 @@
-import { SchemaTypes, type FieldRef } from "@pothos/core";
-import {
-  PrismaSchemaGenerator,
-  type FieldDirective,
-  type FilterOperations,
-  type ModelDirective,
-  type ParameterCallback,
-} from "./libs/generator/PrismaSchemaGenerator.js";
-import { PothosPrismaGeneratorPlugin } from "./libs/PothosPrismaGeneratorPlugin.js";
-import type { PrismaClient } from "@prisma/client";
+import type { FieldRef, SchemaTypes } from "@pothos/core";
 import type {
+  ModelKey,
   PrismaObjectFieldBuilder as _PrismaObjectFieldBuilder,
-  PrismaModelTypes,
-} from "@pothos/plugin-prisma";
+  Row,
+} from "@pothos/plugin-prisma-next";
+import type { Operation, OperationBasic } from "./libs/operations.js";
+import type { PothosPrismaGenerator } from "./PothosPrismaGenerator.js";
 
 declare global {
   export namespace PothosSchemaTypes {
-    export interface SchemaBuilder<Types extends SchemaTypes> {
-      addSchemaGenerator(callback: GeneratorCallback<Types>): void;
-      addModelFields<
-        Name extends keyof Types["PrismaTypes"],
-        Model extends PrismaModelTypes & Types["PrismaTypes"][Name],
-        Shape extends Model["Shape"]
-      >(
-        modelName: Name,
-        fields: Record<
-          string,
-          (
-            t: PothosSchemaTypes.PrismaObjectFieldBuilder<Types, Model, Shape>
-          ) => FieldRef<Types>
-        >
-      ): void;
-      addModelOptions(
-        modelName: string,
-        filterOperations: FilterOperations,
-        options: object
-      ): void;
-      addModelOperations(
-        modelName: string,
-        filterOperations: FilterOperations
-      ): void;
-      addFieldDirectives<K extends keyof FieldDirective>(
-        modelName: string,
-        fieldName: string | string[],
-        directive: K,
-        value: NonNullable<FieldDirective[K]>
-      ): void;
-      addModelDirectives<
-        K extends keyof ModelDirective,
-        Name extends keyof Types["PrismaTypes"]
-      >(
-        modelName: Name,
-        directive: K,
-        values: Required<ModelDirective>[K]
-      ): void;
-      addModelParameterCallback(callback: ParameterCallback<Types>): void;
-    }
     export interface Plugins<
       Types extends SchemaTypes,
-      T extends object = object
+      T extends object = object,
     > {
-      pothosPrismaGenerator: PothosPrismaGeneratorPlugin<Types, T>;
+      pothosPrismaGenerator: PothosPrismaGenerator<Types, T>;
     }
-    export interface UserSchemaTypes {
-      Prisma: PrismaClient;
+
+    type PrismaModelNames<Types extends SchemaTypes> = ModelKey<Types> & string;
+
+    type PrismaModelRow<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = Row<Types, U>;
+
+    type PrismaModelFieldNames<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = keyof PrismaModelRow<Types, U> & string;
+
+    type PrismaModelParams<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = {
+      modelName: U;
+    };
+
+    type PrismaOperationParams<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = {
+      ctx: Types["Context"];
+      modelName: U;
+      operation: (typeof OperationBasic)[number];
+    };
+
+    type PrismaIncludeExclude<T> =
+      | { include: T[]; exclude?: undefined }
+      | { exclude: T[]; include?: undefined };
+
+    type PrismaAliasConfiguration = {
+      singular?: string;
+      plural?: string;
+      operations?: { [key in (typeof OperationBasic)[number]]?: string };
+    };
+
+    type PrismaOperationSelection =
+      | {
+          include?: Operation[];
+          exclude?: Operation[];
+        }
+      | undefined;
+
+    type PrismaFilterOperator<T> = {
+      eq?: T | null;
+      ne?: T | null;
+      gt?: T;
+      gte?: T;
+      lt?: T;
+      lte?: T;
+      in?: T[];
+      notIn?: T[];
+      like?: T;
+      notLike?: T;
+      ilike?: T;
+      notIlike?: T;
+      contains?: T;
+      notContains?: T;
+      startsWith?: T;
+      endsWith?: T;
+      icontains?: T;
+      notIcontains?: T;
+      istartsWith?: T;
+      iendsWith?: T;
+      isNull?: boolean;
+      isNotNull?: boolean;
+    };
+
+    type PrismaFilterObject<T> = {
+      [K in keyof T]?: T[K] | PrismaFilterOperator<NonNullable<T[K]>>;
+    } & {
+      AND?: PrismaFilterObject<T>[];
+      OR?: PrismaFilterObject<T>[];
+      NOT?: PrismaFilterObject<T>;
+      [key: string]: unknown;
+    };
+
+    type PrismaOrderByReturn<ColType extends string> =
+      | { [P in ColType]?: "asc" | "desc" }
+      | undefined;
+
+    type PrismaMaybePromise<T> = T | Promise<T>;
+
+    export interface PrismaGeneratorModelOptions<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > {
+      /**
+       * Define which fields to include or exclude for the model.
+       */
+      fields?: <T extends U>(
+        params: PrismaModelParams<Types, T>,
+      ) => PrismaIncludeExclude<string> | undefined;
+
+      /**
+       * Define which operations (findMany, findFirst, etc.) to generate.
+       */
+      operations?: <T extends U>(
+        params: PrismaModelParams<Types, T>,
+      ) => PrismaOperationSelection;
+
+      /**
+       * Customize names for types and operations generated for the model.
+       */
+      aliases?: <T extends U>(
+        params: PrismaModelParams<Types, T>,
+      ) => PrismaAliasConfiguration;
+
+      /**
+       * Define which fields to include or exclude in the input types.
+       */
+      inputFields?: <T extends U>(
+        params: PrismaModelParams<Types, T>,
+      ) => PrismaIncludeExclude<string> | undefined;
+
+      /**
+       * Add custom GraphQL fields to the generated model object type.
+       */
+      customFields?: (
+        t: _PrismaObjectFieldBuilder<Types, U, PrismaModelRow<Types, U>>,
+      ) => Record<string, FieldRef<Types>>;
+
+      /**
+       * Limit the depth of nested relations in queries.
+       */
+      depthLimit?: <T extends U>(
+        params: PrismaOperationParams<Types, T>,
+      ) => PrismaMaybePromise<number | undefined>;
+
+      /**
+       * Determine if an operation is executable based on the context.
+       */
+      executable?: <T extends U>(
+        params: PrismaOperationParams<Types, T>,
+      ) => PrismaMaybePromise<boolean | undefined>;
+
+      /**
+       * Set a default/maximum limit for the number of records returned.
+       */
+      limit?: <T extends U>(
+        params: PrismaOperationParams<Types, T>,
+      ) => PrismaMaybePromise<number | undefined>;
+
+      /**
+       * Define the default sort order for queries.
+       */
+      orderBy?: <T extends U>(
+        params: PrismaOperationParams<Types, T>,
+      ) => PrismaMaybePromise<
+        PrismaOrderByReturn<PrismaModelFieldNames<Types, U>>
+      >;
+
+      /**
+       * Define mandatory filters for queries and mutations.
+       */
+      where?: <T extends U>(
+        params: PrismaOperationParams<Types, T>,
+      ) => PrismaMaybePromise<
+        PrismaFilterObject<PrismaModelRow<Types, U>> | undefined
+      >;
+
+      /**
+       * Provide server-side default or injected values for create/update inputs.
+       */
+      inputData?: <T extends U>(
+        params: PrismaOperationParams<Types, T>,
+      ) => PrismaMaybePromise<
+        Partial<PrismaModelRow<Types, U>> & Record<string, unknown> | undefined
+      >;
     }
 
     export interface SchemaBuilderOptions<Types extends SchemaTypes> {
       pothosPrismaGenerator?: {
-        autoScalers?: boolean;
-        defaultIncludes?: {
-          operations?: boolean;
-          fields?: boolean;
-        };
-        replace?: {
-          [key: string]: ({
-            context,
-          }: {
-            context: Types["Context"];
-          }) =>
-            | object
-            | string
-            | number
-            | undefined
-            | Promise<object | string | number | undefined>;
-        };
-        authority?: ({
-          context,
-        }: {
-          context: Types["Context"];
-        }) => string[] | Promise<string[]>;
-        callbacks?: GeneratorCallback<Types>[];
-        modelFields?: {
-          [key in keyof Types["PrismaTypes"]]?: {
-            [key: string]: (
-              t: PothosSchemaTypes.PrismaObjectFieldBuilder<
-                Types,
-                PrismaModelTypes
-              >
-            ) => FieldRef<Types>;
-          };
+        /**
+         * Auto-register common GraphQL scalars (BigInt, Date, DateTime, Bytes, Json, Decimal).
+         * Defaults to true.
+         */
+        autoScalars?: boolean;
+        /**
+         * Global selection of models to include or exclude from generation.
+         */
+        use?: PrismaIncludeExclude<PrismaModelNames<Types>>;
+        /**
+         * Default options applied to all models.
+         */
+        all?: PrismaGeneratorModelOptions<Types, PrismaModelNames<Types>>;
+        /**
+         * Individual model overrides.
+         */
+        models?: {
+          [U in PrismaModelNames<Types>]?: PrismaGeneratorModelOptions<
+            Types,
+            U
+          >;
         };
       };
     }
   }
 }
-
-export type GeneratorCallback<Types extends SchemaTypes> = (params: {
-  builder: PothosSchemaTypes.SchemaBuilder<Types>;
-  generator: PrismaSchemaGenerator<Types>;
-}) => void;

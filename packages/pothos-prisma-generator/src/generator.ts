@@ -1,0 +1,545 @@
+import type { FieldRef, SchemaTypes } from "@pothos/core";
+import {
+  BigIntResolver,
+  ByteResolver,
+  DateResolver,
+  DateTimeResolver,
+  JSONResolver,
+} from "graphql-scalars";
+import { GraphQLError, GraphQLScalarType, Kind } from "graphql";
+import { expandOperations, OperationBasic } from "./libs/operations.js";
+import { createInputOperator } from "./libs/pothos.js";
+import {
+  codecToGraphQLScalar,
+  type ContractEnum,
+  type ContractField,
+  type ContractModelMeta,
+  type ContractRelation,
+  extractContractMeta,
+  getModelCollection,
+} from "./libs/prisma.js";
+
+const DECIMAL_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+function parseDecimalValue(value: unknown): string {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new GraphQLError(`Invalid Decimal value: ${value}`);
+    }
+    return String(value);
+  }
+  if (typeof value === "bigint") {
+    return String(value);
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!DECIMAL_PATTERN.test(trimmed)) {
+      throw new GraphQLError(`Invalid Decimal value: ${value}`);
+    }
+    return trimmed;
+  }
+  throw new GraphQLError(`Invalid Decimal value: ${String(value)}`);
+}
+
+const DecimalScalar = new GraphQLScalarType({
+  name: "Decimal",
+  description: "Arbitrary-precision decimal scalar",
+  serialize(value: unknown) {
+    return value != null ? String(value) : null;
+  },
+  parseValue(value: unknown) {
+    return value != null ? parseDecimalValue(value) : null;
+  },
+  parseLiteral(ast) {
+    if (
+      ast.kind === Kind.STRING ||
+      ast.kind === Kind.INT ||
+      ast.kind === Kind.FLOAT
+    ) {
+      return parseDecimalValue(ast.value);
+    }
+    throw new GraphQLError(`Invalid Decimal literal kind: ${ast.kind}`);
+  },
+});
+
+export type ModelData = {
+  meta: ContractModelMeta;
+  operations: (typeof OperationBasic)[number][];
+  tableSingularAlias: string;
+  tablePluralAlias?: string;
+  operationAliases: { [key in (typeof OperationBasic)[number]]?: string };
+  filterColumns: string[];
+  filterInputColumns: string[];
+  fields: ContractField[];
+  primaryFields: ContractField[];
+  inputFields: ContractField[];
+  relations: Record<string, ContractRelation>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  customFields?: (t: any) => Record<string, FieldRef<any>>;
+  executable?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+  }) => boolean | undefined | Promise<boolean | undefined>;
+  limit?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+  }) => number | undefined | Promise<number | undefined>;
+  orderBy?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+  }) => object | undefined | Promise<object | undefined>;
+  where?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+  }) => object | undefined | Promise<object | undefined>;
+  inputData?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+  }) => object | undefined | Promise<object | undefined>;
+  depthLimit?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+  }) => number | undefined | Promise<number | undefined>;
+};
+
+export class PrismaGenerator<Types extends SchemaTypes> {
+  enums: Record<string, PothosSchemaTypes.EnumRef<Types, unknown>> = {};
+  inputOperators: Record<
+    string,
+    PothosSchemaTypes.InputObjectRef<Types, unknown>
+  > = {};
+  inputType: Record<
+    string,
+    Record<string, PothosSchemaTypes.InputObjectRef<Types, unknown>>
+  > = {};
+  models?: Record<string, ModelData>;
+  allContractModels: Record<string, ContractModelMeta> = {};
+  contractEnums: Record<string, ContractEnum> = {};
+
+  builder: PothosSchemaTypes.SchemaBuilder<Types>;
+
+  constructor(builder: PothosSchemaTypes.SchemaBuilder<Types>) {
+    this.builder = builder;
+    this.createInputType();
+  }
+
+  getContract(): unknown {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const prismaOpt = (this.builder.options as any).prisma;
+    if (!prismaOpt) {
+      throw new Error(
+        "pothosPrismaGenerator requires @pothos/plugin-prisma-next options under `prisma`.",
+      );
+    }
+    const contract =
+      prismaOpt.context?.contract ?? prismaOpt.client?.context?.contract;
+    if (!contract) {
+      throw new Error(
+        "Could not resolve Prisma contract from builder.options.prisma.",
+      );
+    }
+    return contract;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getClient(ctx: object): any {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const prismaOpt = (this.builder.options as any).prisma;
+    return typeof prismaOpt.client === "function"
+      ? prismaOpt.client(ctx)
+      : prismaOpt.client;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getCollection(ctx: object, modelName: string): any {
+    const modelData = this.getModels()[modelName];
+    if (!modelData) {
+      throw new Error(`Unknown model: ${modelName}`);
+    }
+    return getModelCollection(this.getClient(ctx), modelData.meta);
+  }
+
+  createModelInfo(): Record<string, ModelData> {
+    const options = this.builder.options.pothosPrismaGenerator;
+    const { models: contractModels, enums } = extractContractMeta(
+      this.getContract(),
+    );
+    this.allContractModels = contractModels;
+    this.contractEnums = enums;
+
+    // Pre-register all contract enums
+    for (const [enumName, enumDef] of Object.entries(enums)) {
+      if (!this.enums[enumName]) {
+        this.enums[enumName] = this.builder.enumType(enumName, {
+          values: enumDef.values,
+        });
+      }
+    }
+
+    const entries = Object.entries(contractModels).map(([modelKey, meta]) => {
+      const allOptions = options?.all;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const modelOptions = (options?.models as any)?.[modelKey];
+
+      const operationValue = (
+        modelOptions?.operations ?? allOptions?.operations
+      )?.({
+        modelName: modelKey,
+      });
+      const operationIncludes = expandOperations(
+        operationValue?.include ?? OperationBasic,
+      );
+      const operationExcludes = expandOperations(operationValue?.exclude ?? []);
+      const operations = operationIncludes.filter(
+        (v) => !operationExcludes.includes(v),
+      );
+
+      const aliasesValue = (modelOptions?.aliases ?? allOptions?.aliases)?.({
+        modelName: modelKey,
+      });
+      const operationAliasValue = aliasesValue?.operations ?? {};
+      const tableSingularAlias = aliasesValue?.singular ?? meta.modelName;
+      const tablePluralAlias = aliasesValue?.plural;
+
+      const fieldValue = (modelOptions?.fields ?? allOptions?.fields)?.({
+        modelName: modelKey,
+      });
+      const toManyRelNames = Object.values(meta.relations)
+        .filter((r) => r.isToMany)
+        .map((r) => `${r.name}Count`);
+      const includeFields = (fieldValue?.include as undefined | string[]) ?? [
+        ...meta.fields.map((f) => f.name),
+        ...Object.keys(meta.relations),
+        ...toManyRelNames,
+      ];
+      const excludeFields = (fieldValue?.exclude as undefined | string[]) ?? [];
+      const filterColumns = includeFields.filter(
+        (name) => !excludeFields.includes(name),
+      );
+
+      const inputFieldValue = (
+        modelOptions?.inputFields ?? allOptions?.inputFields
+      )?.({
+        modelName: modelKey,
+      });
+      const includeInput = (inputFieldValue?.include as
+        | undefined
+        | string[]) ?? [
+        ...meta.fields.map((f) => f.name),
+        ...Object.keys(meta.relations),
+      ];
+      const excludeInput = (inputFieldValue?.exclude as
+        | undefined
+        | string[]) ?? [];
+      const filterInputColumns = includeInput.filter(
+        (name) => !excludeInput.includes(name),
+      );
+
+      const modelData: ModelData = {
+        meta,
+        operations,
+        tableSingularAlias,
+        tablePluralAlias,
+        operationAliases: operationAliasValue,
+        filterColumns,
+        filterInputColumns,
+        fields: meta.fields,
+        primaryFields: meta.primaryFields,
+        inputFields: meta.fields.filter((f) =>
+          filterInputColumns.includes(f.name),
+        ),
+        relations: meta.relations,
+        customFields: modelOptions?.customFields ?? allOptions?.customFields,
+        executable: modelOptions?.executable ?? allOptions?.executable,
+        limit: modelOptions?.limit ?? allOptions?.limit,
+        orderBy: modelOptions?.orderBy ?? allOptions?.orderBy,
+        where: modelOptions?.where ?? allOptions?.where,
+        inputData: modelOptions?.inputData ?? allOptions?.inputData,
+        depthLimit: modelOptions?.depthLimit ?? allOptions?.depthLimit,
+      };
+
+      return [modelKey, modelData] as const;
+    });
+
+    const modelKeys = entries.map(([k]) => k);
+    const include = (options?.use?.include as string[] | undefined) ?? modelKeys;
+    const exclude = (options?.use?.exclude as string[] | undefined) ?? [];
+    const filterModels = include.filter((name) => !exclude.includes(name));
+
+    return Object.fromEntries(
+      entries.filter(([name]) => filterModels.includes(name)),
+    );
+  }
+
+  getModels(): Record<string, ModelData> {
+    if (this.models) return this.models;
+    this.models = this.createModelInfo();
+    return this.models;
+  }
+
+  getInputType(
+    modelName: string,
+    type: string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    options: PothosSchemaTypes.InputObjectTypeOptions<any, any>,
+  ) {
+    if (!this.inputType[modelName]) this.inputType[modelName] = {};
+    if (this.inputType[modelName][type]) return this.inputType[modelName][type];
+    const { tableSingularAlias } = this.getModels()[modelName]!;
+    const input = this.builder.inputRef(`${tableSingularAlias}${type}`);
+    this.inputType[modelName][type] = input;
+    input.implement(options);
+    return input;
+  }
+
+  getDataType(field: ContractField): string | [string] {
+    if (field.enumName) {
+      if (!this.enums[field.enumName]) {
+        const enumDef = this.contractEnums[field.enumName];
+        if (enumDef) {
+          this.enums[field.enumName] = this.builder.enumType(field.enumName, {
+            values: enumDef.values,
+          });
+        }
+      }
+      return field.isList ? [field.enumName] : field.enumName;
+    }
+    const scalar = codecToGraphQLScalar(field.codecId);
+    return field.isList ? [scalar] : scalar;
+  }
+
+  getInputRelation(modelName: string) {
+    const { relations, filterInputColumns } = this.getModels()[modelName]!;
+    const models = this.getModels();
+
+    return Object.entries(relations)
+      .filter(([relationName, relation]) => {
+        if (!filterInputColumns.includes(relationName)) return false;
+        if (!models[relation.targetModelKey]) return false;
+        return true;
+      })
+      .map(([relationName, relation]) => {
+        const targetModelData = models[relation.targetModelKey]!;
+        const targetPrimaryFields = targetModelData.primaryFields;
+        const setFields =
+          targetPrimaryFields.length > 0
+            ? targetPrimaryFields
+            : targetModelData.fields.filter((f) =>
+                relation.targetFields.includes(f.name),
+              );
+
+        const rowInputType = this.getInputType(
+          modelName,
+          `_${relationName}Set`,
+          {
+            fields: (t) =>
+              Object.fromEntries(
+                setFields.map((col) => [
+                  col.name,
+                  t.field({
+                    type: this.getDataType(col),
+                    required: true,
+                  }),
+                ]),
+              ),
+          },
+        );
+
+        if (!relation.isToMany) {
+          const relationInputType = this.getInputType(
+            modelName,
+            `_${relationName}`,
+            {
+              fields: (t) => ({
+                set: t.field({ type: rowInputType }),
+              }),
+            },
+          );
+          return [relationName, relationInputType] as const;
+        }
+
+        const targetFkNames = new Set(relation.targetFields);
+        const createCols = targetModelData.inputFields.filter(
+          (f) => !targetFkNames.has(f.name),
+        );
+
+        const rowCreateInputType = this.getInputType(
+          modelName,
+          `_${relationName}Create`,
+          {
+            fields: (t) =>
+              Object.fromEntries(
+                createCols.map((col) => [
+                  col.name,
+                  t.field({
+                    type: this.getDataType(col),
+                    required: !col.nullable && !col.hasDefault,
+                  }),
+                ]),
+              ),
+          },
+        );
+
+        const relationInputType = this.getInputType(
+          modelName,
+          `_${relationName}`,
+          {
+            fields: (t) => ({
+              set: t.field({ type: [rowInputType] }),
+              create: t.field({ type: [rowCreateInputType] }),
+            }),
+          },
+        );
+        return [relationName, relationInputType] as const;
+      });
+  }
+
+  getInputCreate(modelName: string) {
+    const { inputFields } = this.getModels()[modelName]!;
+
+    return this.getInputType(modelName, "Create", {
+      fields: (t) => {
+        const dbFields = inputFields.map((col) => [
+          col.name,
+          t.field({
+            type: this.getDataType(col),
+            required: !col.nullable && !col.hasDefault,
+          }),
+        ]);
+        const relayFields = this.getInputRelation(modelName);
+        return Object.fromEntries([
+          ...dbFields,
+          ...relayFields.map(([name, field]) => [
+            name,
+            t.field({ type: field }),
+          ]),
+        ]);
+      },
+    });
+  }
+
+  getInputUpdate(modelName: string) {
+    const { inputFields } = this.getModels()[modelName]!;
+
+    return this.getInputType(modelName, "Update", {
+      fields: (t) => {
+        const dbFields = inputFields.map((col) => [
+          col.name,
+          t.field({
+            type: this.getDataType(col),
+          }),
+        ]);
+        const relayFields = this.getInputRelation(modelName);
+        return Object.fromEntries([
+          ...dbFields,
+          ...relayFields.map(([name, field]) => [
+            name,
+            t.field({ type: field }),
+          ]),
+        ]);
+      },
+    });
+  }
+
+  getInputWhere(modelName: string) {
+    const { fields, relations, filterColumns } = this.getModels()[modelName]!;
+    const models = this.getModels();
+
+    const inputWhere = this.getInputType(modelName, "Where", {
+      fields: (t) => {
+        const selfRef = this.inputType[modelName]!["Where"]!;
+        return Object.fromEntries([
+          ["AND", t.field({ type: [selfRef] })],
+          ["OR", t.field({ type: [selfRef] })],
+          ["NOT", t.field({ type: selfRef })],
+          ...fields
+            .filter((f) => filterColumns.includes(f.name))
+            .map((f) => [
+              f.name,
+              t.field({
+                type: this.getInputOperator(this.getDataType(f)),
+              }),
+            ]),
+          ...Object.entries(relations)
+            .filter(
+              ([key, rel]) =>
+                filterColumns.includes(key) && models[rel.targetModelKey],
+            )
+            .map(([key, rel]) => {
+              return [
+                key,
+                t.field({
+                  type: this.getInputWhere(rel.targetModelKey),
+                }),
+              ];
+            }),
+        ]);
+      },
+    });
+    return inputWhere;
+  }
+
+  getInputOrderBy(modelName: string) {
+    const { fields, filterColumns } = this.getModels()[modelName]!;
+
+    return this.getInputType(modelName, "OrderBy", {
+      fields: (t) => {
+        return Object.fromEntries(
+          fields
+            .filter((f) => filterColumns.includes(f.name) && !f.isList)
+            .map((f) => [
+              f.name,
+              t.field({
+                type: this.enums["OrderBy"]!,
+              }),
+            ]),
+        );
+      },
+    });
+  }
+
+  getInputOperator(type: string | [string]) {
+    const typeName = Array.isArray(type) ? `Array${type[0]}` : type;
+    const input =
+      this.inputOperators[typeName] ?? createInputOperator(this.builder, type);
+    this.inputOperators[typeName] = input;
+    return input;
+  }
+
+  createInputType() {
+    const builder = this.builder;
+
+    if (builder.options.pothosPrismaGenerator?.autoScalars !== false) {
+      const scalars = [
+        ["BigInt", BigIntResolver],
+        ["Date", DateResolver],
+        ["Bytes", ByteResolver],
+        ["DateTime", DateTimeResolver],
+        ["Json", JSONResolver],
+        ["Decimal", DecimalScalar],
+      ] as const;
+      for (const [scalarName, scalarResolver] of scalars) {
+        if (!builder.configStore.hasConfig(scalarName)) {
+          builder.addScalarType(scalarName as never, scalarResolver, {});
+        }
+      }
+    }
+
+    if (!builder.configStore.hasConfig("OrderBy")) {
+      this.enums["OrderBy"] = builder.enumType("OrderBy", {
+        values: {
+          Asc: { value: "asc" },
+          Desc: { value: "desc" },
+        },
+      });
+    } else {
+      this.enums["OrderBy"] = "OrderBy" as never;
+    }
+  }
+}

@@ -1,6 +1,7 @@
 {
   "name": "@/test",
-  "version": "1.0.7",
+  "version": "2.0.0",
+  "type": "module",
   "main": "./dist/cjs/index.js",
   "types": "./dist/cjs/index.d.ts",
   "exports": {
@@ -10,20 +11,16 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "test": "pnpm docker:start && pnpm prisma:migrate && pnpm prisma:seed && next-exec -c test -- vitest run --coverage",
-    "test:reset": "pnpm run prisma:reset && pnpm run prisma:seed",
+    "test": "pnpm docker:start && pnpm prisma:emit && pnpm prisma:push && pnpm prisma:seed && next-exec -c test -- vitest run --coverage",
     "test:actions": "next-exec -c test -- vitest run --coverage",
     "server": "next-exec -c test -- tsx --watch bin/server.ts",
     "lint": "biome lint ./tests",
     "lint:fix": "biome check --write ./tests",
     "docker:start": "docker compose -p pothos-prisma-generator -f docker/docker-compose.yml up -d",
-    "prisma:generate": "prisma generate",
-    "prisma:format": "prisma format",
-    "prisma:migrate": "next-exec -c test -- prisma migrate dev -n migrate",
-    "prisma:reset": " next-exec -c test -- prisma migrate reset --schema=prisma/schema.prisma -f",
-    "prisma:seed": "next-exec -c test -- tsx bin/seeds",
-    "prisma:test": "next-exec -c test -- tsx bin/test",
-    "pothos:schema": "tsx bin/createSchema",
+    "prisma:emit": "tsx bin/emitContract.mts",
+    "prisma:push": "tsx bin/pushSchema.mts",
+    "prisma:seed": "tsx bin/seeds.ts",
+    "pothos:schema": "tsx bin/createSchema.ts",
     "codegen": "graphql-codegen --config codegen/codegen.json"
   },
   "devDependencies": {
@@ -34,14 +31,15 @@
     "@graphql-tools/executor-http": "3.6.0",
     "@hono/graphql-server": "0.7.1",
     "@hono/node-server": "2.1.6",
-    "@pothos/core": "^4.16.0",
-    "@pothos/plugin-prisma": "^4.17.0",
-    "@pothos/plugin-prisma-utils": "^1.3.6",
+    "@pothos/core": "^4.18.2",
+    "@pothos/plugin-prisma-next": "^0.2.0",
     "@pothos/plugin-scope-auth": "^4.2.2",
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
+    "@prisma/orm-family-sql": "8.0.1",
+    "@prisma/orm-framework": "8.0.1",
+    "@prisma/orm-postgres": "8.0.1",
+    "@prisma/orm-target-postgres": "8.0.1",
+    "@prisma/orm-toolchain": "8.0.1",
     "@types/pg": "^8.23.1",
-    "@types/traverse": "^0.6.37",
     "@vitest/coverage-v8": "^4.1.4",
     "cpy-cli": "^7.0.0",
     "graphql": "^17.1.0",
@@ -51,14 +49,14 @@
     "pg": "^8.23.1",
     "pothos-prisma-generator": "workspace:*",
     "pothos-schema-exporter": "^1.0.0",
-    "prisma": "^7.10.1",
-    "ts-patch": "^4.0.1",
-    "tsconfig-paths": "^4.2.0",
+    "temporal-polyfill": "^1.0.8",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "typescript-transform-paths": "^4.0.0",
+    "typescript": "^5.9.3",
     "vitest": "^4.1.4"
   },
   "author": "SoraKumo <info@croud.jp>",
-  "repository": "https://github.com/node-libraries/pothos-prisma-generator"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/node-libraries/pothos-prisma-generator.git"
+  }
 }

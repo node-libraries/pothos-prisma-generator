@@ -17,6 +17,8 @@
       "!**/esm",
       "!**/coverage",
       "!**/generated",
+      "!**/prisma/contract.d.ts",
+      "!**/prisma/contract.json",
       "!**/prisma-dmmf.ts",
       "!**/global-types.ts"
     ]
