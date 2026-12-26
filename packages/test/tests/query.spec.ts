@@ -250,4 +250,104 @@ describe("Queries (findMany, findFirst, count, filters, relations)", () => {
     expect(data?.futurePosts).toHaveLength(0);
     expect(data?.nullOrder).toEqual([{ title: "Post01" }]);
   });
+
+  it("supports findUnique and relation quantifiers (some, every, none)", async () => {
+    const usersRes = await executeQuery<{
+      findManyUser: { id: string; name: string }[];
+    }>(`query { findManyUser(orderBy: [{ name: Asc }]) { id name } }`);
+    const adminId = usersRes.data?.findManyUser[0]?.id ?? "";
+
+    const { data, errors } = await executeQuery<{
+      uniqueUser: { id: string; name: string } | null;
+      missingUser: { id: string } | null;
+      usersWithNoPosts: { name: string }[];
+      usersWithSomePosts: { name: string }[];
+      usersWithAllPublished: { name: string }[];
+    }>(
+      `
+      query ($id: String!) {
+        uniqueUser: findUniqueUser(where: { id: $id }) {
+          id
+          name
+        }
+        missingUser: findUniqueUser(where: { id: "non-existent-id" }) {
+          id
+        }
+        usersWithNoPosts: findManyUser(
+          where: { posts: { none: {} } }
+          orderBy: [{ name: Asc }]
+        ) {
+          name
+        }
+        usersWithSomePosts: findManyUser(
+          where: { posts: { some: { published: { eq: false } } } }
+          orderBy: [{ name: Asc }]
+        ) {
+          name
+        }
+        usersWithAllPublished: findManyUser(
+          where: { posts: { every: { published: { eq: true } } } }
+          orderBy: [{ name: Asc }]
+        ) {
+          name
+        }
+      }
+    `,
+      { id: adminId },
+    );
+
+    expect(errors).toBeUndefined();
+    expect(data?.uniqueUser).toEqual({ id: adminId, name: "admin" });
+    expect(data?.missingUser).toBeNull();
+    expect(data?.usersWithNoPosts).toEqual([{ name: "admin" }]);
+    expect(data?.usersWithSomePosts).toEqual([{ name: "example" }]);
+    // admin has 0 posts (vacuously true for every), example has unpublished posts
+    expect(data?.usersWithAllPublished).toEqual([{ name: "admin" }]);
+  });
+
+  it("supports aggregate queries (count, min, max) with where filters", async () => {
+    const { data, errors } = await executeQuery<{
+      allPosts: {
+        count: number;
+        min: { title: string | null } | null;
+        max: { title: string | null } | null;
+      };
+      publishedPosts: {
+        count: number;
+        min: { title: string | null } | null;
+        max: { title: string | null } | null;
+      };
+    }>(`
+      query {
+        allPosts: aggregatePost {
+          count
+          min {
+            title
+          }
+          max {
+            title
+          }
+        }
+        publishedPosts: aggregatePost(where: { published: { eq: true } }) {
+          count
+          min {
+            title
+          }
+          max {
+            title
+          }
+        }
+      }
+    `);
+
+    expect(errors).toBeUndefined();
+    expect(data?.allPosts).toEqual({
+      count: 30,
+      min: { title: "Post01" },
+      max: { title: "Post30" },
+    });
+    expect(data?.publishedPosts.count).toBe(22);
+    expect(data?.publishedPosts.min?.title).toBeTruthy();
+    expect(data?.publishedPosts.max?.title).toBe("Post30");
+  });
 });

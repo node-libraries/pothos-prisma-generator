@@ -3,12 +3,12 @@ const ops = <T extends string>(...args: T[]) => args;
 /**
  * Operations related to finding records.
  */
-export const OperationFind = ops("findFirst", "findMany");
+export const OperationFind = ops("findFirst", "findMany", "findUnique");
 
 /**
- * Operations related to querying records (find and count).
+ * Operations related to querying records (find, count, and aggregate).
  */
-export const OperationQuery = ops(...OperationFind, "count");
+export const OperationQuery = ops(...OperationFind, "count", "aggregate");
 
 /**
  * Operations related to creating records.
@@ -23,12 +23,12 @@ export const OperationUpsert = ops("upsertOne");
 /**
  * Operations related to updating records.
  */
-export const OperationUpdate = ops("update");
+export const OperationUpdate = ops("update", "updateOne");
 
 /**
  * Operations related to deleting records.
  */
-export const OperationDelete = ops("delete");
+export const OperationDelete = ops("delete", "deleteOne");
 
 /**
  * All mutation operations (create, update, delete, upsert).

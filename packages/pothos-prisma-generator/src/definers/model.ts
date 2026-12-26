@@ -13,8 +13,14 @@ export function defineModelObject<Types extends SchemaTypes>(
   modelData: ModelData,
   models: Record<string, ModelData>,
 ) {
-  const { relations, fields, filterColumns, tableSingularAlias, customFields } =
-    modelData;
+  const {
+    relations,
+    fields,
+    filterColumns,
+    tableSingularAlias,
+    customFields,
+    fieldReadable,
+  } = modelData;
 
   const filterRelations = Object.entries(relations).filter(
     ([, rel]) => models[rel.targetModelKey],
@@ -27,13 +33,39 @@ export function defineModelObject<Types extends SchemaTypes>(
     fields: (t: any) => {
       const columnList = fields
         .filter(({ name }) => filterColumns.includes(name))
-        .map((f) => [
-          f.name,
-          t.expose(f.name, {
-            type: generator.getDataType(f),
-            nullable: f.nullable,
-          }),
-        ]);
+        .map((f) => {
+          if (!fieldReadable) {
+            return [
+              f.name,
+              t.expose(f.name, {
+                type: generator.getDataType(f),
+                nullable: f.nullable,
+              }),
+            ];
+          }
+          return [
+            f.name,
+            t.field({
+              type: generator.getDataType(f),
+              nullable: true,
+              select: [f.name],
+              resolve: async (
+                parent: Record<string, unknown>,
+                _args: Record<string, unknown>,
+                ctx: object,
+              ) => {
+                const readable = await fieldReadable({
+                  ctx,
+                  modelName,
+                  fieldName: f.name,
+                  parent,
+                });
+                if (readable === false) return null;
+                return parent[f.name] ?? null;
+              },
+            }),
+          ];
+        });
 
       const relayList = filterRelations
         .filter(([name]) => filterColumns.includes(name))

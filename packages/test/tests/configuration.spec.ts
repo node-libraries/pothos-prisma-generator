@@ -294,4 +294,109 @@ describe("Configuration (use, all, models, aliases, customFields, permissions)",
     const sdl = printSchema(schema);
     expect(sdl).toContain("input CategoryWhere");
   });
+
+  it("blocks unfiltered update/delete by default and supports fieldReadable masking", async () => {
+    const { executeQuery } = createTestExecutor({
+      models: {
+        User: {
+          fieldReadable: ({ ctx, fieldName }) => {
+            if (fieldName === "email") {
+              return ctx.user?.roles.includes("ADMIN") ?? false;
+            }
+            return true;
+          },
+        },
+      },
+    });
+
+    // Unfiltered update/delete are rejected by default
+    const unfilteredUpdate = await executeQuery(`
+      mutation {
+        updateCategory(input: { name: "Oops" }) {
+          id
+        }
+      }
+    `);
+    expect(unfilteredUpdate.errors?.[0]?.message).toContain(
+      "Where filter is required for update",
+    );
+
+    const unfilteredDelete = await executeQuery(`
+      mutation {
+        deleteCategory {
+          id
+        }
+      }
+    `);
+    expect(unfilteredDelete.errors?.[0]?.message).toContain(
+      "Where filter is required for delete",
+    );
+
+    // Guest sees masked (null) email
+    const guestUsers = await executeQuery<{
+      findManyUser: { name: string; email: string | null }[];
+    }>(`query { findManyUser(orderBy: [{ name: Asc }]) { name email } }`);
+    expect(guestUsers.errors).toBeUndefined();
+    expect(guestUsers.data?.findManyUser).toEqual([
+      { name: "admin", email: null },
+      { name: "example", email: null },
+    ]);
+
+    // Admin sees real email
+    const adminUsers = await executeQuery<{
+      findManyUser: { name: string; email: string | null }[];
+    }>(
+      `query { findManyUser(orderBy: [{ name: Asc }]) { name email } }`,
+      {},
+      { user: { id: "u1", name: "admin", roles: ["ADMIN"] } },
+    );
+    expect(adminUsers.errors).toBeUndefined();
+    expect(adminUsers.data?.findManyUser).toEqual([
+      { name: "admin", email: "admin@example.com" },
+      { name: "example", email: "example@example.com" },
+    ]);
+  });
+
+  it("supports beforeExecute and afterExecute lifecycle hooks", async () => {
+    const events: string[] = [];
+    const { executeQuery } = createTestExecutor({
+      models: {
+        Category: {
+          beforeExecute: async ({ operation, args }) => {
+            events.push(`before:${operation}`);
+            if (
+              operation === "createOne" &&
+              (args.input as { name?: string })?.name === "FORBIDDEN"
+            ) {
+              throw new Error("Invalid category name");
+            }
+          },
+          afterExecute: async ({ operation, result }) => {
+            events.push(`after:${operation}`);
+            if (operation === "count" && typeof result === "number") {
+              return result + 100;
+            }
+            return undefined;
+          },
+        },
+      },
+    });
+
+    const rejected = await executeQuery(`
+      mutation {
+        createOneCategory(input: { id: "bad", name: "FORBIDDEN" }) {
+          id
+        }
+      }
+    `);
+    expect(rejected.errors?.[0]?.message).toContain("Invalid category name");
+    expect(events).toEqual(["before:createOne"]);
+
+    const countRes = await executeQuery<{ countCategory: number }>(
+      `query { countCategory }`,
+    );
+    expect(countRes.errors).toBeUndefined();
+    expect(countRes.data?.countCategory).toBeGreaterThanOrEqual(100);
+    expect(events).toEqual(["before:createOne", "before:count", "after:count"]);
+  });
 });

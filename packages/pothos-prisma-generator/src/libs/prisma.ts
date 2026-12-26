@@ -480,15 +480,59 @@ export function buildWhereExpression(
       const targetMeta = allModels[rel.targetModelKey];
       const relAccessor = modelAccessor[key];
       if (targetMeta && relAccessor && typeof relAccessor.some === "function") {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const relPredicate = (targetAccessor: any) =>
-          buildWhereExpression(
-            targetAccessor,
-            value as Record<string, unknown>,
-            targetMeta,
-            allModels,
+        const relObj = value as Record<string, unknown>;
+        const { some, every, none, ...directFilter } = relObj;
+        const hasQuantifier =
+          some !== undefined || every !== undefined || none !== undefined;
+
+        const buildRelPredicate = (subFilter: Record<string, unknown>) =>
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (targetAccessor: any) =>
+            buildWhereExpression(
+              targetAccessor,
+              subFilter,
+              targetMeta,
+              allModels,
+            );
+
+        if (some !== undefined && some && typeof some === "object") {
+          const subObj = some as Record<string, unknown>;
+          conditions.push(
+            Object.keys(subObj).length === 0
+              ? relAccessor.some()
+              : relAccessor.some(buildRelPredicate(subObj)),
           );
-        conditions.push(relAccessor.some(relPredicate));
+        }
+        if (
+          every !== undefined &&
+          every &&
+          typeof every === "object" &&
+          typeof relAccessor.every === "function"
+        ) {
+          const subObj = every as Record<string, unknown>;
+          if (Object.keys(subObj).length > 0) {
+            conditions.push(relAccessor.every(buildRelPredicate(subObj)));
+          }
+        }
+        if (
+          none !== undefined &&
+          none &&
+          typeof none === "object" &&
+          typeof relAccessor.none === "function"
+        ) {
+          const subObj = none as Record<string, unknown>;
+          conditions.push(
+            Object.keys(subObj).length === 0
+              ? relAccessor.none()
+              : relAccessor.none(buildRelPredicate(subObj)),
+          );
+        }
+        if (!hasQuantifier || Object.keys(directFilter).length > 0) {
+          const filterToUse = hasQuantifier ? directFilter : relObj;
+          if (Object.keys(filterToUse).length > 0) {
+            conditions.push(relAccessor.some(buildRelPredicate(filterToUse)));
+          }
+        }
       }
       continue;
     }

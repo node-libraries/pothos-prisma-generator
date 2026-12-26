@@ -1,5 +1,30 @@
+import type { ModelData } from "../generator.js";
+import type { OperationBasic } from "./operations.js";
 import type { ResolvedOperationParams } from "./permissions.js";
 import type { ContractField, ContractRelation } from "./prisma.js";
+
+export async function runWithHooks<T>(
+  modelData: ModelData,
+  params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+    args: Record<string, unknown>;
+  },
+  executor: () => Promise<T>,
+): Promise<T> {
+  if (modelData.beforeExecute) {
+    await modelData.beforeExecute(params);
+  }
+  const result = await executor();
+  if (modelData.afterExecute) {
+    const hooked = await modelData.afterExecute({ ...params, result });
+    if (hooked !== undefined) {
+      return hooked as T;
+    }
+  }
+  return result;
+}
 
 export type QueryArgs = {
   offset?: number;
@@ -19,6 +44,15 @@ export function sanitizeWhere(where: unknown): unknown {
   }
   const entries = Object.entries(where)
     .map(([key, val]) => {
+      if (
+        (key === "some" || key === "none") &&
+        val &&
+        typeof val === "object" &&
+        !Array.isArray(val) &&
+        Object.keys(val).length === 0
+      ) {
+        return [key, {}] as [string, unknown];
+      }
       const sanitizedVal = sanitizeWhere(val);
       if (sanitizedVal === undefined) return undefined;
       return [key, sanitizedVal] as [string, unknown];

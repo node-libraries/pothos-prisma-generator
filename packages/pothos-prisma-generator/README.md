@@ -17,10 +17,11 @@ Configuration uses a layered, type-safe TypeScript API (`use`, `all`, `models`) 
 
 ### Supported Operations & Features
 
-- **Queries**: `findMany<Model>`, `findFirst<Model>`, `count<Model>`
-- **Mutations**: `createOne<Model>`, `createMany<Model>`, `upsertOne<Model>`, `update<Model>`, `delete<Model>`
-- **Relations**: Automatic 1-to-1 / N-to-1 / 1-to-many relation fields with nested filtering, sorting, pagination, and `<relation>Count` fields
-- **Advanced Filtering**: `AND`, `OR`, `NOT`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `like`, `notLike`, `ilike`, `notIlike`, `contains`, `notContains`, `startsWith`, `endsWith`, `icontains`, `notIcontains`, `istartsWith`, `iendsWith`, `isNull`, `isNotNull`, and relation filters
+- **Queries**: `findMany<Model>`, `findFirst<Model>`, `findUnique<Model>`, `count<Model>`, `aggregate<Model>`
+- **Mutations**: `createOne<Model>`, `createMany<Model>`, `upsertOne<Model>`, `update<Model>`, `updateOne<Model>`, `delete<Model>`, `deleteOne<Model>`
+- **Relations**: Automatic 1-to-1 / N-to-1 / 1-to-many relation fields with nested filtering, sorting, pagination, `<relation>Count` fields, and nested `create` / `connect` / `disconnect` / `set` / `delete` mutations
+- **Advanced Filtering**: `AND`, `OR`, `NOT`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`, `like`, `notLike`, `ilike`, `notIlike`, `contains`, `notContains`, `startsWith`, `endsWith`, `icontains`, `notIcontains`, `istartsWith`, `iendsWith`, `isNull`, `isNotNull`, and relation filters (`some`, `every`, `none`)
+- **Security & Authorization**: `executable`, `where`, `inputData`, `fieldReadable` (dynamic field masking), `depthLimit`, `limit`, and unfiltered `update`/`delete` protection (`allowUnfilteredMutation`)
 - **Layered Type-Safe Configuration**: `use` (model selection), `all` (global defaults), `models` (per-model overrides)
 - **Custom Fields**: Add computed or custom fields directly via `customFields`
 - **Async Callbacks**: `executable`, `where`, `limit`, `depthLimit`, `orderBy`, and `inputData` all support `Promise` return values
@@ -157,16 +158,20 @@ Rules are applied in order: `use` → `all` → `models[ModelName]`.
 | `depthLimit` | `{ ctx, modelName, operation }` | `MaybePromise<number \| undefined>` | Maximum GraphQL selection depth (`Depth limit exceeded`) |
 | `orderBy` | `{ ctx, modelName, operation }` | `MaybePromise<Record<string, "asc" \| "desc"> \| undefined>` | Default sort order when client omits `orderBy` |
 | `inputData` | `{ ctx, modelName, operation }` | `MaybePromise<Record<string, unknown> \| undefined>` | Server-side values merged into mutation inputs |
+| `fieldReadable` | `{ ctx, modelName, fieldName, parent }` | `MaybePromise<boolean \| undefined>` | Dynamic per-field read permission (`false` masks field as `null`) |
+| `allowUnfilteredMutation` | — | `boolean` | Allow `update` / `delete` without any `where` filter (defaults to `false`) |
+| `beforeExecute` | `{ ctx, modelName, operation, args }` | `MaybePromise<void>` | Lifecycle hook executed before an operation runs (e.g. validation, logging) |
+| `afterExecute` | `{ ctx, modelName, operation, args, result }` | `MaybePromise<unknown>` | Lifecycle hook executed after an operation completes; non-`undefined` return replaces result |
 
 ### Operation Categories (`isOperation`)
 
-- `find`: `findFirst`, `findMany`
-- `query`: `findFirst`, `findMany`, `count`
+- `find`: `findFirst`, `findMany`, `findUnique`
+- `query`: `findFirst`, `findMany`, `findUnique`, `count`, `aggregate`
 - `create`: `createOne`, `createMany`
 - `upsert`: `upsertOne`
-- `update`: `update`
-- `delete`: `delete`
-- `mutation`: `createOne`, `createMany`, `upsertOne`, `update`, `delete`
+- `update`: `update`, `updateOne`
+- `delete`: `delete`, `deleteOne`
+- `mutation`: `createOne`, `createMany`, `upsertOne`, `update`, `updateOne`, `delete`, `deleteOne`
 - `all`: all operations
 
 ---

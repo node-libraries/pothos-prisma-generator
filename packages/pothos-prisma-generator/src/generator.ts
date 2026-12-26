@@ -106,6 +106,26 @@ export type ModelData = {
     modelName: string;
     operation: (typeof OperationBasic)[number];
   }) => number | undefined | Promise<number | undefined>;
+  allowUnfilteredMutation: boolean;
+  fieldReadable?: (params: {
+    ctx: object;
+    modelName: string;
+    fieldName: string;
+    parent: Record<string, unknown>;
+  }) => boolean | undefined | Promise<boolean | undefined>;
+  beforeExecute?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+    args: Record<string, unknown>;
+  }) => void | Promise<void>;
+  afterExecute?: (params: {
+    ctx: object;
+    modelName: string;
+    operation: (typeof OperationBasic)[number];
+    args: Record<string, unknown>;
+    result: unknown;
+  }) => unknown | Promise<unknown>;
 };
 
 export class PrismaGenerator<Types extends SchemaTypes> {
@@ -262,6 +282,13 @@ export class PrismaGenerator<Types extends SchemaTypes> {
         where: modelOptions?.where ?? allOptions?.where,
         inputData: modelOptions?.inputData ?? allOptions?.inputData,
         depthLimit: modelOptions?.depthLimit ?? allOptions?.depthLimit,
+        allowUnfilteredMutation:
+          modelOptions?.allowUnfilteredMutation ??
+          allOptions?.allowUnfilteredMutation ??
+          false,
+        fieldReadable: modelOptions?.fieldReadable ?? allOptions?.fieldReadable,
+        beforeExecute: modelOptions?.beforeExecute ?? allOptions?.beforeExecute,
+        afterExecute: modelOptions?.afterExecute ?? allOptions?.afterExecute,
       };
 
       return [modelKey, modelData] as const;
@@ -392,6 +419,9 @@ export class PrismaGenerator<Types extends SchemaTypes> {
           {
             fields: (t) => ({
               set: t.field({ type: [rowInputType] }),
+              connect: t.field({ type: [rowInputType] }),
+              disconnect: t.field({ type: [rowInputType] }),
+              delete: t.field({ type: [rowInputType] }),
               create: t.field({ type: [rowCreateInputType] }),
             }),
           },
@@ -447,6 +477,61 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     });
   }
 
+  getInputUnique(modelName: string) {
+    const { primaryFields } = this.getModels()[modelName]!;
+
+    return this.getInputType(modelName, "Unique", {
+      fields: (t) =>
+        Object.fromEntries(
+          primaryFields.map((col) => [
+            col.name,
+            t.field({
+              type: this.getDataType(col),
+              required: true,
+            }),
+          ]),
+        ),
+    });
+  }
+
+  getInputRelationWhere(modelName: string) {
+    const targetWhere = this.getInputWhere(modelName);
+    const { fields, relations, filterColumns } = this.getModels()[modelName]!;
+    const models = this.getModels();
+
+    return this.getInputType(modelName, "RelationWhere", {
+      fields: (t) => {
+        return Object.fromEntries([
+          ["some", t.field({ type: targetWhere })],
+          ["every", t.field({ type: targetWhere })],
+          ["none", t.field({ type: targetWhere })],
+          ["AND", t.field({ type: [targetWhere] })],
+          ["OR", t.field({ type: [targetWhere] })],
+          ["NOT", t.field({ type: targetWhere })],
+          ...fields
+            .filter((f) => filterColumns.includes(f.name))
+            .map((f) => [
+              f.name,
+              t.field({
+                type: this.getInputOperator(this.getDataType(f)),
+              }),
+            ]),
+          ...Object.entries(relations)
+            .filter(
+              ([key, rel]) =>
+                filterColumns.includes(key) && models[rel.targetModelKey],
+            )
+            .map(([key, rel]) => [
+              key,
+              t.field({
+                type: this.getInputRelationWhere(rel.targetModelKey),
+              }),
+            ]),
+        ]);
+      },
+    });
+  }
+
   getInputWhere(modelName: string) {
     const { fields, relations, filterColumns } = this.getModels()[modelName]!;
     const models = this.getModels();
@@ -475,7 +560,7 @@ export class PrismaGenerator<Types extends SchemaTypes> {
               return [
                 key,
                 t.field({
-                  type: this.getInputWhere(rel.targetModelKey),
+                  type: this.getInputRelationWhere(rel.targetModelKey),
                 }),
               ];
             }),

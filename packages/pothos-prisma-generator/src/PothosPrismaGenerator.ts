@@ -4,13 +4,17 @@ import {
   defineCreateMany,
   defineCreateOne,
   defineDelete,
+  defineDeleteOne,
   defineUpdate,
+  defineUpdateOne,
   defineUpsertOne,
 } from "./definers/mutation.js";
 import {
+  defineAggregate,
   defineCount,
   defineFindFirst,
   defineFindMany,
+  defineFindUnique,
 } from "./definers/query.js";
 import { type ModelData, PrismaGenerator } from "./generator.js";
 
@@ -35,7 +39,12 @@ export class PothosPrismaGenerator<
 
     const hasQueries = Object.values(models).some((m) =>
       m.operations.some(
-        (op) => op === "findMany" || op === "findFirst" || op === "count",
+        (op) =>
+          op === "findMany" ||
+          op === "findFirst" ||
+          op === "findUnique" ||
+          op === "count" ||
+          op === "aggregate",
       ),
     );
     const hasMutations = Object.values(models).some((m) =>
@@ -45,7 +54,9 @@ export class PothosPrismaGenerator<
           op === "createMany" ||
           op === "upsertOne" ||
           op === "update" ||
-          op === "delete",
+          op === "updateOne" ||
+          op === "delete" ||
+          op === "deleteOne",
       ),
     );
 
@@ -66,6 +77,7 @@ export class PothosPrismaGenerator<
     const { operations } = modelData;
     const builder = this.builder;
     const generator = this.generator;
+    const hasPk = modelData.primaryFields.length > 0;
 
     if (operations.includes("findMany")) {
       defineFindMany(builder, generator, modelName, modelData);
@@ -73,8 +85,14 @@ export class PothosPrismaGenerator<
     if (operations.includes("findFirst")) {
       defineFindFirst(builder, generator, modelName, modelData);
     }
+    if (operations.includes("findUnique") && hasPk) {
+      defineFindUnique(builder, generator, modelName, modelData);
+    }
     if (operations.includes("count")) {
       defineCount(builder, generator, modelName, modelData);
+    }
+    if (operations.includes("aggregate")) {
+      defineAggregate(builder, generator, modelName, modelData);
     }
     if (operations.includes("createOne")) {
       defineCreateOne(builder, generator, modelName, modelData);
@@ -82,17 +100,20 @@ export class PothosPrismaGenerator<
     if (operations.includes("createMany")) {
       defineCreateMany(builder, generator, modelName, modelData);
     }
-    if (
-      operations.includes("upsertOne") &&
-      modelData.primaryFields.length > 0
-    ) {
+    if (operations.includes("upsertOne") && hasPk) {
       defineUpsertOne(builder, generator, modelName, modelData);
     }
     if (operations.includes("update")) {
       defineUpdate(builder, generator, modelName, modelData);
     }
+    if (operations.includes("updateOne") && hasPk) {
+      defineUpdateOne(builder, generator, modelName, modelData);
+    }
     if (operations.includes("delete")) {
       defineDelete(builder, generator, modelName, modelData);
+    }
+    if (operations.includes("deleteOne") && hasPk) {
+      defineDeleteOne(builder, generator, modelName, modelData);
     }
   }
 }

@@ -35,6 +35,37 @@ declare global {
       modelName: U;
     };
 
+    type PrismaFieldReadableParams<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = {
+      ctx: Types["Context"];
+      modelName: U;
+      fieldName: string;
+      parent: PrismaModelRow<Types, U>;
+    };
+
+    type PrismaBeforeExecuteParams<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = {
+      ctx: Types["Context"];
+      modelName: U;
+      operation: (typeof OperationBasic)[number];
+      args: Record<string, unknown>;
+    };
+
+    type PrismaAfterExecuteParams<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = {
+      ctx: Types["Context"];
+      modelName: U;
+      operation: (typeof OperationBasic)[number];
+      args: Record<string, unknown>;
+      result: unknown;
+    };
+
     type PrismaOperationParams<
       Types extends SchemaTypes,
       U extends PrismaModelNames<Types>,
@@ -187,6 +218,35 @@ declare global {
       ) => PrismaMaybePromise<
         Partial<PrismaModelRow<Types, U>> & Record<string, unknown> | undefined
       >;
+
+      /**
+       * Allow update/delete mutations without any where filter (client or server).
+       * Defaults to false to prevent accidental full-table updates/deletes.
+       */
+      allowUnfilteredMutation?: boolean;
+
+      /**
+       * Dynamically control whether a scalar field can be read for a given record and context.
+       * Returning false masks the field value as null.
+       */
+      fieldReadable?: <T extends U>(
+        params: PrismaFieldReadableParams<Types, T>,
+      ) => PrismaMaybePromise<boolean | undefined>;
+
+      /**
+       * Lifecycle hook executed before an operation runs (e.g. validation, logging).
+       */
+      beforeExecute?: <T extends U>(
+        params: PrismaBeforeExecuteParams<Types, T>,
+      ) => PrismaMaybePromise<void>;
+
+      /**
+       * Lifecycle hook executed after an operation completes (e.g. audit logging, cache invalidation).
+       * Returning a non-undefined value replaces the operation result.
+       */
+      afterExecute?: <T extends U>(
+        params: PrismaAfterExecuteParams<Types, T>,
+      ) => PrismaMaybePromise<unknown>;
     }
 
     export interface SchemaBuilderOptions<Types extends SchemaTypes> {

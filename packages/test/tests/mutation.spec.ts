@@ -228,4 +228,143 @@ describe("Mutations (createOne, createMany, upsertOne, update, delete)", () => {
       { id: userId },
     );
   });
+
+  it("supports updateOne, deleteOne, and to-many connect/disconnect/set/delete", async () => {
+    const userId = crypto.randomUUID();
+    const postId1 = crypto.randomUUID();
+    const postId2 = crypto.randomUUID();
+    const postId3 = crypto.randomUUID();
+
+    // Create user and orphan posts
+    await executeQuery(
+      `
+      mutation ($user: UserCreate!, $posts: [PostCreate!]!) {
+        createOneUser(input: $user) { id }
+        createManyPost(input: $posts) { id }
+      }
+    `,
+      {
+        user: { id: userId, email: `rel-${userId}@example.com`, name: "RelUser" },
+        posts: [
+          { id: postId1, title: "RelPost1" },
+          { id: postId2, title: "RelPost2" },
+          { id: postId3, title: "RelPost3" },
+        ],
+      },
+    );
+
+    // updateOne with connect
+    const connected = await executeQuery<{
+      updateOneUser: {
+        id: string;
+        name: string;
+        posts: { id: string }[];
+      } | null;
+    }>(
+      `
+      mutation ($id: String!, $p1: String!, $p2: String!) {
+        updateOneUser(
+          where: { id: $id }
+          input: { name: "RelUserUpdated", posts: { connect: [{ id: $p1 }, { id: $p2 }] } }
+        ) {
+          id
+          name
+          posts(orderBy: [{ title: Asc }]) { id }
+        }
+      }
+    `,
+      { id: userId, p1: postId1, p2: postId2 },
+    );
+    expect(connected.errors).toBeUndefined();
+    expect(connected.data?.updateOneUser?.name).toBe("RelUserUpdated");
+    expect(connected.data?.updateOneUser?.posts).toEqual([
+      { id: postId1 },
+      { id: postId2 },
+    ]);
+
+    // updateOne with disconnect (removes p1)
+    const disconnected = await executeQuery<{
+      updateOneUser: { posts: { id: string }[] } | null;
+    }>(
+      `
+      mutation ($id: String!, $p1: String!) {
+        updateOneUser(
+          where: { id: $id }
+          input: { posts: { disconnect: [{ id: $p1 }] } }
+        ) {
+          posts(orderBy: [{ title: Asc }]) { id }
+        }
+      }
+    `,
+      { id: userId, p1: postId1 },
+    );
+    expect(disconnected.errors).toBeUndefined();
+    expect(disconnected.data?.updateOneUser?.posts).toEqual([{ id: postId2 }]);
+
+    // updateOne with true set (replaces p2 with p3)
+    const replaced = await executeQuery<{
+      updateOneUser: { posts: { id: string }[] } | null;
+    }>(
+      `
+      mutation ($id: String!, $p3: String!) {
+        updateOneUser(
+          where: { id: $id }
+          input: { posts: { set: [{ id: $p3 }] } }
+        ) {
+          posts(orderBy: [{ title: Asc }]) { id }
+        }
+      }
+    `,
+      { id: userId, p3: postId3 },
+    );
+    expect(replaced.errors).toBeUndefined();
+    expect(replaced.data?.updateOneUser?.posts).toEqual([{ id: postId3 }]);
+
+    // updateOne with nested delete (deletes p3)
+    const nestedDeleted = await executeQuery<{
+      updateOneUser: { posts: { id: string }[] } | null;
+    }>(
+      `
+      mutation ($id: String!, $p3: String!) {
+        updateOneUser(
+          where: { id: $id }
+          input: { posts: { delete: [{ id: $p3 }] } }
+        ) {
+          posts { id }
+        }
+      }
+    `,
+      { id: userId, p3: postId3 },
+    );
+    expect(nestedDeleted.errors).toBeUndefined();
+    expect(nestedDeleted.data?.updateOneUser?.posts).toEqual([]);
+
+    // deleteOne returns deleted user, and second deleteOne returns null
+    const deletedOne = await executeQuery<{
+      deleteOneUser: { id: string; name: string } | null;
+    }>(
+      `mutation ($id: String!) { deleteOneUser(where: { id: $id }) { id name } }`,
+      { id: userId },
+    );
+    expect(deletedOne.errors).toBeUndefined();
+    expect(deletedOne.data?.deleteOneUser).toEqual({
+      id: userId,
+      name: "RelUserUpdated",
+    });
+
+    const deletedAgain = await executeQuery<{
+      deleteOneUser: { id: string } | null;
+    }>(
+      `mutation ($id: String!) { deleteOneUser(where: { id: $id }) { id } }`,
+      { id: userId },
+    );
+    expect(deletedAgain.errors).toBeUndefined();
+    expect(deletedAgain.data?.deleteOneUser).toBeNull();
+
+    // cleanup remaining orphan posts
+    await executeQuery(
+      `mutation ($ids: [String!]!) { deletePost(where: { id: { in: $ids } }) { id } }`,
+      { ids: [postId1, postId2] },
+    );
+  });
 });
