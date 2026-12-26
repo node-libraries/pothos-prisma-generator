@@ -4,6 +4,7 @@
     "outDir": "./dist",
     "module": "nodenext",
     "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
     "target": "esnext",
     "sourceMap": true,
     "noUncheckedIndexedAccess": true,

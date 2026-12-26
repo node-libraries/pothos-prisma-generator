@@ -399,4 +399,38 @@ describe("Configuration (use, all, models, aliases, customFields, permissions)",
     expect(countRes.data?.countCategory).toBeGreaterThanOrEqual(100);
     expect(events).toEqual(["before:createOne", "before:count", "after:count"]);
   });
+
+  it("lazily registers used scalars, excludes primary keys from Update by default, and omits order operators on enums", () => {
+    const { schema } = createTestExecutor({
+      models: {
+        Category: {
+          inputFields: ({ operation }) =>
+            operation === "create"
+              ? { exclude: ["createdAt", "updatedAt"] }
+              : { exclude: ["createdAt", "updatedAt"] },
+        },
+      },
+    });
+    const sdl = printSchema(schema);
+
+    // DateTime is used, but BigInt / Decimal / Json / Bytes / Date are not used in contract.prisma
+    expect(sdl).toContain("scalar DateTime");
+    expect(sdl).not.toContain("scalar BigInt");
+    expect(sdl).not.toContain("scalar Decimal");
+    expect(sdl).not.toContain("scalar Json");
+    expect(sdl).not.toContain("scalar Bytes");
+
+    // CategoryUpdate excludes primary key `id` by default, while CategoryCreate keeps it
+    const createBlock = sdl.match(/input CategoryCreate \{[\s\S]*?\}/)?.[0] ?? "";
+    const updateBlock = sdl.match(/input CategoryUpdate \{[\s\S]*?\}/)?.[0] ?? "";
+    expect(createBlock).toContain("id: String!");
+    expect(updateBlock).not.toContain("id:");
+
+    // Enum operator omits gt/gte/lt/lte
+    const roleOpBlock =
+      sdl.match(/input RoleInputOperator \{[\s\S]*?\}/)?.[0] ?? "";
+    expect(roleOpBlock).toContain("eq: Role");
+    expect(roleOpBlock).not.toContain("gt:");
+    expect(roleOpBlock).not.toContain("lte:");
+  });
 });

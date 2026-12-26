@@ -35,6 +35,14 @@ declare global {
       modelName: U;
     };
 
+    type PrismaInputFieldParams<
+      Types extends SchemaTypes,
+      U extends PrismaModelNames<Types>,
+    > = {
+      modelName: U;
+      operation: "create" | "update";
+    };
+
     type PrismaFieldReadableParams<
       Types extends SchemaTypes,
       U extends PrismaModelNames<Types>,
@@ -158,10 +166,10 @@ declare global {
       ) => PrismaAliasConfiguration;
 
       /**
-       * Define which fields to include or exclude in the input types.
+       * Define which fields to include or exclude in the create/update input types.
        */
       inputFields?: <T extends U>(
-        params: PrismaModelParams<Types, T>,
+        params: PrismaInputFieldParams<Types, T>,
       ) => PrismaIncludeExclude<string> | undefined;
 
       /**

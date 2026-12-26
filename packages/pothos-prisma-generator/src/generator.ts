@@ -62,6 +62,15 @@ const DecimalScalar = new GraphQLScalarType({
   },
 });
 
+const AUTO_SCALARS: Record<string, GraphQLScalarType> = {
+  BigInt: BigIntResolver,
+  Date: DateResolver,
+  Bytes: ByteResolver,
+  DateTime: DateTimeResolver,
+  Json: JSONResolver,
+  Decimal: DecimalScalar,
+};
+
 export type ModelData = {
   meta: ContractModelMeta;
   operations: (typeof OperationBasic)[number][];
@@ -70,9 +79,11 @@ export type ModelData = {
   operationAliases: { [key in (typeof OperationBasic)[number]]?: string };
   filterColumns: string[];
   filterInputColumns: string[];
+  updateInputColumns: string[];
   fields: ContractField[];
   primaryFields: ContractField[];
   inputFields: ContractField[];
+  updateInputFields: ContractField[];
   relations: Record<string, ContractRelation>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   customFields?: (t: any) => Record<string, FieldRef<any>>;
@@ -243,22 +254,37 @@ export class PrismaGenerator<Types extends SchemaTypes> {
         (name) => !excludeFields.includes(name),
       );
 
-      const inputFieldValue = (
-        modelOptions?.inputFields ?? allOptions?.inputFields
-      )?.({
+      const inputFieldFn = modelOptions?.inputFields ?? allOptions?.inputFields;
+      const createInputFieldValue = inputFieldFn?.({
         modelName: modelKey,
+        operation: "create",
       });
-      const includeInput = (inputFieldValue?.include as
+      const includeCreateInput = (createInputFieldValue?.include as
         | undefined
         | string[]) ?? [
         ...meta.fields.map((f) => f.name),
         ...Object.keys(meta.relations),
       ];
-      const excludeInput = (inputFieldValue?.exclude as
+      const excludeCreateInput =
+        (createInputFieldValue?.exclude as undefined | string[]) ?? [];
+      const filterInputColumns = includeCreateInput.filter(
+        (name) => !excludeCreateInput.includes(name),
+      );
+
+      const updateInputFieldValue = inputFieldFn?.({
+        modelName: modelKey,
+        operation: "update",
+      });
+      const includeUpdateInput = (updateInputFieldValue?.include as
         | undefined
-        | string[]) ?? [];
-      const filterInputColumns = includeInput.filter(
-        (name) => !excludeInput.includes(name),
+        | string[]) ?? [
+        ...meta.fields.filter((f) => !f.isPrimaryKey).map((f) => f.name),
+        ...Object.keys(meta.relations),
+      ];
+      const excludeUpdateInput =
+        (updateInputFieldValue?.exclude as undefined | string[]) ?? [];
+      const updateInputColumns = includeUpdateInput.filter(
+        (name) => !excludeUpdateInput.includes(name),
       );
 
       const modelData: ModelData = {
@@ -269,10 +295,14 @@ export class PrismaGenerator<Types extends SchemaTypes> {
         operationAliases: operationAliasValue,
         filterColumns,
         filterInputColumns,
+        updateInputColumns,
         fields: meta.fields,
         primaryFields: meta.primaryFields,
         inputFields: meta.fields.filter((f) =>
           filterInputColumns.includes(f.name),
+        ),
+        updateInputFields: meta.fields.filter((f) =>
+          updateInputColumns.includes(f.name),
         ),
         relations: meta.relations,
         customFields: modelOptions?.customFields ?? allOptions?.customFields,
@@ -325,6 +355,16 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     return input;
   }
 
+  ensureScalar(scalarName: string) {
+    if (this.builder.options.pothosPrismaGenerator?.autoScalars === false) {
+      return;
+    }
+    const resolver = AUTO_SCALARS[scalarName];
+    if (resolver && !this.builder.configStore.hasConfig(scalarName)) {
+      this.builder.addScalarType(scalarName as never, resolver, {});
+    }
+  }
+
   getDataType(field: ContractField): string | [string] {
     if (field.enumName) {
       if (!this.enums[field.enumName]) {
@@ -338,16 +378,25 @@ export class PrismaGenerator<Types extends SchemaTypes> {
       return field.isList ? [field.enumName] : field.enumName;
     }
     const scalar = codecToGraphQLScalar(field.codecId);
+    this.ensureScalar(scalar);
     return field.isList ? [scalar] : scalar;
   }
 
-  getInputRelation(modelName: string) {
-    const { relations, filterInputColumns } = this.getModels()[modelName]!;
+  getInputRelation(
+    modelName: string,
+    mode: "create" | "update" = "create",
+  ) {
+    const modelData = this.getModels()[modelName]!;
+    const { relations } = modelData;
+    const allowedColumns =
+      mode === "update"
+        ? modelData.updateInputColumns
+        : modelData.filterInputColumns;
     const models = this.getModels();
 
     return Object.entries(relations)
       .filter(([relationName, relation]) => {
-        if (!filterInputColumns.includes(relationName)) return false;
+        if (!allowedColumns.includes(relationName)) return false;
         if (!models[relation.targetModelKey]) return false;
         return true;
       })
@@ -455,17 +504,17 @@ export class PrismaGenerator<Types extends SchemaTypes> {
   }
 
   getInputUpdate(modelName: string) {
-    const { inputFields } = this.getModels()[modelName]!;
+    const { updateInputFields } = this.getModels()[modelName]!;
 
     return this.getInputType(modelName, "Update", {
       fields: (t) => {
-        const dbFields = inputFields.map((col) => [
+        const dbFields = updateInputFields.map((col) => [
           col.name,
           t.field({
             type: this.getDataType(col),
           }),
         ]);
-        const relayFields = this.getInputRelation(modelName);
+        const relayFields = this.getInputRelation(modelName, "update");
         return Object.fromEntries([
           ...dbFields,
           ...relayFields.map(([name, field]) => [
@@ -513,7 +562,10 @@ export class PrismaGenerator<Types extends SchemaTypes> {
             .map((f) => [
               f.name,
               t.field({
-                type: this.getInputOperator(this.getDataType(f)),
+                type: this.getInputOperator(
+                  this.getDataType(f),
+                  Boolean(f.enumName),
+                ),
               }),
             ]),
           ...Object.entries(relations)
@@ -548,7 +600,10 @@ export class PrismaGenerator<Types extends SchemaTypes> {
             .map((f) => [
               f.name,
               t.field({
-                type: this.getInputOperator(this.getDataType(f)),
+                type: this.getInputOperator(
+                  this.getDataType(f),
+                  Boolean(f.enumName),
+                ),
               }),
             ]),
           ...Object.entries(relations)
@@ -589,32 +644,17 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     });
   }
 
-  getInputOperator(type: string | [string]) {
+  getInputOperator(type: string | [string], isEnum = false) {
     const typeName = Array.isArray(type) ? `Array${type[0]}` : type;
     const input =
-      this.inputOperators[typeName] ?? createInputOperator(this.builder, type);
+      this.inputOperators[typeName] ??
+      createInputOperator(this.builder, type, { isEnum });
     this.inputOperators[typeName] = input;
     return input;
   }
 
   createInputType() {
     const builder = this.builder;
-
-    if (builder.options.pothosPrismaGenerator?.autoScalars !== false) {
-      const scalars = [
-        ["BigInt", BigIntResolver],
-        ["Date", DateResolver],
-        ["Bytes", ByteResolver],
-        ["DateTime", DateTimeResolver],
-        ["Json", JSONResolver],
-        ["Decimal", DecimalScalar],
-      ] as const;
-      for (const [scalarName, scalarResolver] of scalars) {
-        if (!builder.configStore.hasConfig(scalarName)) {
-          builder.addScalarType(scalarName as never, scalarResolver, {});
-        }
-      }
-    }
 
     if (!builder.configStore.hasConfig("OrderBy")) {
       this.enums["OrderBy"] = builder.enumType("OrderBy", {

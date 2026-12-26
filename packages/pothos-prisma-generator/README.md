@@ -25,7 +25,7 @@ Configuration uses a layered, type-safe TypeScript API (`use`, `all`, `models`) 
 - **Layered Type-Safe Configuration**: `use` (model selection), `all` (global defaults), `models` (per-model overrides)
 - **Custom Fields**: Add computed or custom fields directly via `customFields`
 - **Async Callbacks**: `executable`, `where`, `limit`, `depthLimit`, `orderBy`, and `inputData` all support `Promise` return values
-- **Built-in Scalars**: Auto-registers `BigInt`, `Date`, `DateTime`, `Bytes`, `Json`, and `Decimal`
+- **Built-in Scalars**: Lazily auto-registers only the GraphQL scalars actually used by your models (`BigInt`, `Date`, `DateTime`, `Bytes`, `Json`, `Decimal`)
 
 ---
 
@@ -35,6 +35,8 @@ Configuration uses a layered, type-safe TypeScript API (`use`, `all`, `models`) 
 - **TypeScript**: `>=5.9`
 - **Prisma ORM 8**: `@prisma/orm-postgres` `^8.0.1` (with matching `@prisma/orm-*` peer dependencies)
 - **Pothos**: `@pothos/core` `^4.18.2`, `@pothos/plugin-prisma-next` `^0.2.0`
+
+> **Note on `graphql` versions**: If you combine `graphql@17` with packages whose peer dependencies still specify `graphql@16` (such as `@hono/graphql-server` or `apollo-explorer`), add `overrides: { graphql: "^17.1.0" }` in `pnpm-workspace.yaml` (or `package.json`) to ensure only a single `graphql` instance is installed.
 
 ---
 
@@ -148,7 +150,7 @@ Rules are applied in order: `use` → `all` → `models[ModelName]`.
 | Option | Arguments | Return Type | Description |
 | :--- | :--- | :--- | :--- |
 | `fields` | `{ modelName }` | `{ include?: string[] } \| { exclude?: string[] }` | Output fields exposed on the GraphQL object type |
-| `inputFields` | `{ modelName }` | `{ include?: string[] } \| { exclude?: string[] }` | Fields exposed on `Create` / `Update` input types |
+| `inputFields` | `{ modelName, operation }` | `{ include?: string[] } \| { exclude?: string[] }` | Fields exposed on `Create` / `Update` input types (`operation`: `"create" \| "update"`; primary keys are excluded from `Update` by default) |
 | `operations` | `{ modelName }` | `{ include?: Operation[], exclude?: Operation[] }` | CRUD operations generated for the model |
 | `aliases` | `{ modelName }` | `{ singular?, plural?, operations? }` | Customize GraphQL type and operation names |
 | `customFields` | `t` (`PrismaObjectFieldBuilder`) | `Record<string, FieldRef>` | Add custom fields to the generated model object type |

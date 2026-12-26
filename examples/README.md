@@ -16,13 +16,14 @@ examples/
 ├── docker/
 │   └── docker-compose.yml   # PostgreSQL container (port 35432)
 ├── prisma/
-│   ├── contract.prisma      # Prisma ORM 8 contract schema
-│   ├── contract.json        # Emitted contract JSON
-│   └── contract.d.ts        # Emitted contract TypeScript types
+│   └── contract.prisma      # Prisma ORM 8 contract schema
 ├── src/
 │   ├── index.ts             # Hono server, JWT auth middleware, Apollo Explorer
 │   ├── builder.ts           # Pothos SchemaBuilder + pothos-prisma-generator config
 │   ├── context.ts           # Hono context types
+│   ├── prisma/
+│   │   ├── contract.json    # Emitted contract JSON
+│   │   └── contract.d.ts    # Emitted contract TypeScript types
 │   └── db/
 │       └── client.ts        # Prisma ORM 8 client initialization
 ├── tools/

@@ -7,7 +7,7 @@ import { SignJWT } from "jose";
 import PothosPrismaGeneratorPlugin, {
   isOperation,
 } from "pothos-prisma-generator";
-import type { Contract } from "../prisma/contract.js";
+import type { Contract } from "./prisma/contract.js";
 import type { Context } from "./context.js";
 import { db } from "./db/client.js";
 

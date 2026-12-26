@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "@prisma/orm-postgres/config";
 import { createPostgresControlClient } from "@prisma/orm-postgres/control";
@@ -7,10 +8,10 @@ const schemaPath = fileURLToPath(
   new URL("../prisma/contract.prisma", import.meta.url),
 );
 const jsonPath = fileURLToPath(
-  new URL("../prisma/contract.json", import.meta.url),
+  new URL("../src/prisma/contract.json", import.meta.url),
 );
 const dtsPath = fileURLToPath(
-  new URL("../prisma/contract.d.ts", import.meta.url),
+  new URL("../src/prisma/contract.d.ts", import.meta.url),
 );
 
 const { contract } = defineConfig({
@@ -32,6 +33,7 @@ if (!result.ok) {
 }
 
 const emitted = result.value;
+await mkdir(path.dirname(jsonPath), { recursive: true });
 await writeFile(jsonPath, emitted.contractJson, "utf8");
 await writeFile(dtsPath, emitted.contractDts, "utf8");
-console.log("Emitted contract.json and contract.d.ts");
+console.log("Emitted src/prisma/contract.json and src/prisma/contract.d.ts");

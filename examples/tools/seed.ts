@@ -1,8 +1,15 @@
 import "dotenv/config";
 import crypto from "node:crypto";
+import { all } from "@prisma/orm-family-sql/orm-client";
 import { db } from "../src/db/client.js";
 
 async function main() {
+  // Clear existing data so seeding is idempotent
+  await db.orm.public.PostToCategory.where(all()).deleteAll();
+  await db.orm.public.Post.where(all()).deleteAll();
+  await db.orm.public.Category.where(all()).deleteAll();
+  await db.orm.public.User.where(all()).deleteAll();
+
   const adminId = crypto.randomUUID();
   const userId = crypto.randomUUID();
 
