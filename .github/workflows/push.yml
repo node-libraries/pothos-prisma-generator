@@ -74,7 +74,7 @@ jobs:
       - name: Install dependencies
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter "@/test" run prisma:generate
+          pnpm --filter "@/test" run prisma:emit
       - name: Run build
         run: npm run --prefix packages/pothos-prisma-generator build
 
@@ -105,9 +105,11 @@ jobs:
       - name: Install dependencies
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter "@/test" run prisma:generate
+          pnpm --filter "@/test" run prisma:emit
       - name: Initialize DB
-        run: npm run --prefix packages/test test:reset
+        run: |
+          pnpm --filter "@/test" run prisma:push
+          pnpm --filter "@/test" run prisma:seed
       - name: Run build
         run: npm run --prefix packages/pothos-prisma-generator build
       - name: Test
