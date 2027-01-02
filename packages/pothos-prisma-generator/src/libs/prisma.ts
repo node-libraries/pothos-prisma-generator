@@ -39,21 +39,26 @@ export function getContractEnumKey(
   return `${namespace}.${enumName}`;
 }
 
-function toGraphQLSafeEnumName(namespace: string, enumName: string): string {
-  let name = `${namespace}_${enumName}`.replace(/[^_0-9A-Za-z]/g, "_");
-  if (!name || /^[0-9]/.test(name)) {
-    name = `Enum_${name}`;
+function toGraphQLSafeName(
+  namespace: string,
+  name: string,
+  fallbackPrefix: string,
+): string {
+  let safe = `${namespace}_${name}`.replace(/[^_0-9A-Za-z]/g, "_");
+  if (!safe || /^[0-9]/.test(safe)) {
+    safe = `${fallbackPrefix}_${safe}`;
   }
-  if (name.startsWith("__")) {
-    name = `Enum_${name.replace(/^_+/, "")}`;
+  if (safe.startsWith("__")) {
+    safe = `${fallbackPrefix}_${safe.replace(/^_+/, "")}`;
   }
-  return name;
+  return safe;
 }
 
 export interface ContractModelMeta {
   modelKey: string;
   modelName: string;
   namespace: string;
+  graphqlName: string;
   table: string;
   fields: ContractField[];
   primaryFields: ContractField[];
@@ -146,20 +151,72 @@ export function extractContractMeta(contract: unknown): {
   const namespaces = raw?.domain?.namespaces ?? {};
   const namespaceNames = Object.keys(namespaces);
 
-  // Count occurrences of model names across namespaces to detect collisions
-  const nameCounts = new Map<string, number>();
-  for (const ns of Object.values(namespaces)) {
+  // Align modelKey with @pothos/plugin-prisma-next: `namespace.Model` whenever
+  // the contract defines multiple namespaces, otherwise bare `Model`.
+  const getModelKey = (namespace: string, modelName: string) =>
+    namespaceNames.length > 1 ? `${namespace}.${modelName}` : modelName;
+
+  // Track all GraphQL type names assigned to models/enums so none collide with
+  // each other or with the generator's built-in `OrderBy` enum.
+  const usedGraphQLNames = new Set<string>(["OrderBy"]);
+
+  // Collect all models across namespaces and assign deterministic GraphQL-safe names
+  const modelEntries: {
+    modelKey: string;
+    modelName: string;
+    namespace: string;
+  }[] = [];
+  const modelNameCounts = new Map<string, number>();
+
+  for (const [nsName, ns] of Object.entries(namespaces)) {
     for (const modelName of Object.keys(ns.models ?? {})) {
-      nameCounts.set(modelName, (nameCounts.get(modelName) ?? 0) + 1);
+      modelNameCounts.set(modelName, (modelNameCounts.get(modelName) ?? 0) + 1);
+      modelEntries.push({
+        modelKey: getModelKey(nsName, modelName),
+        modelName,
+        namespace: nsName,
+      });
     }
   }
 
-  const getModelKey = (namespace: string, modelName: string) =>
-    namespaceNames.length > 1 && (nameCounts.get(modelName) ?? 0) > 1
-      ? `${namespace}.${modelName}`
-      : modelName;
+  const modelGraphQLNames = new Map<string, string>();
+  const collidingModelEntries: typeof modelEntries = [];
 
-  // Collect all enums across namespaces and detect bare-name collisions
+  for (const entry of modelEntries) {
+    if (
+      (modelNameCounts.get(entry.modelName) ?? 0) === 1 &&
+      !usedGraphQLNames.has(entry.modelName)
+    ) {
+      modelGraphQLNames.set(entry.modelKey, entry.modelName);
+      usedGraphQLNames.add(entry.modelName);
+    } else {
+      collidingModelEntries.push(entry);
+    }
+  }
+
+  collidingModelEntries.sort((a, b) => {
+    if (a.namespace !== b.namespace) {
+      return a.namespace < b.namespace ? -1 : 1;
+    }
+    if (a.modelName !== b.modelName) {
+      return a.modelName < b.modelName ? -1 : 1;
+    }
+    return 0;
+  });
+
+  for (const entry of collidingModelEntries) {
+    const baseName = toGraphQLSafeName(entry.namespace, entry.modelName, "Model");
+    let candidate = baseName;
+    let suffix = 2;
+    while (usedGraphQLNames.has(candidate)) {
+      candidate = `${baseName}_${suffix}`;
+      suffix += 1;
+    }
+    usedGraphQLNames.add(candidate);
+    modelGraphQLNames.set(entry.modelKey, candidate);
+  }
+
+  // Collect all enums across namespaces and detect bare-name / reserved-name collisions
   const enumEntries: {
     enumKey: string;
     name: string;
@@ -180,32 +237,35 @@ export function extractContractMeta(contract: unknown): {
     }
   }
 
-  const usedGraphQLNames = new Set<string>(["OrderBy"]);
   const graphqlNames = new Map<string, string>();
+  const collidingEnumEntries: typeof enumEntries = [];
 
-  // Preserve bare enum names when there is no collision across namespaces
+  // Preserve bare enum names when there is no collision across namespaces or reserved names
   for (const entry of enumEntries) {
-    if ((enumNameCounts.get(entry.name) ?? 0) === 1) {
+    if (
+      (enumNameCounts.get(entry.name) ?? 0) === 1 &&
+      !usedGraphQLNames.has(entry.name)
+    ) {
       graphqlNames.set(entry.enumKey, entry.name);
       usedGraphQLNames.add(entry.name);
+    } else {
+      collidingEnumEntries.push(entry);
     }
   }
 
-  // Assign deterministic, unique GraphQL-safe names only where bare enum names collide
-  const collidingEntries = enumEntries
-    .filter((entry) => (enumNameCounts.get(entry.name) ?? 0) > 1)
-    .sort((a, b) => {
-      if (a.namespace !== b.namespace) {
-        return a.namespace < b.namespace ? -1 : 1;
-      }
-      if (a.name !== b.name) {
-        return a.name < b.name ? -1 : 1;
-      }
-      return 0;
-    });
+  // Assign deterministic, unique GraphQL-safe names where bare enum names collide
+  collidingEnumEntries.sort((a, b) => {
+    if (a.namespace !== b.namespace) {
+      return a.namespace < b.namespace ? -1 : 1;
+    }
+    if (a.name !== b.name) {
+      return a.name < b.name ? -1 : 1;
+    }
+    return 0;
+  });
 
-  for (const entry of collidingEntries) {
-    const baseName = toGraphQLSafeEnumName(entry.namespace, entry.name);
+  for (const entry of collidingEnumEntries) {
+    const baseName = toGraphQLSafeName(entry.namespace, entry.name, "Enum");
     let candidate = baseName;
     let suffix = 2;
     while (usedGraphQLNames.has(candidate)) {
@@ -289,6 +349,7 @@ export function extractContractMeta(contract: unknown): {
         modelKey,
         modelName,
         namespace: nsName,
+        graphqlName: modelGraphQLNames.get(modelKey)!,
         table: tableName,
         fields,
         primaryFields,
@@ -343,8 +404,8 @@ export function getModelCollection(client: any, meta: ContractModelMeta): any {
   if (orm?.[meta.namespace]?.[meta.modelName]) {
     return orm[meta.namespace][meta.modelName];
   }
-  if (orm?.[meta.modelName]) {
-    return orm[meta.modelName];
+  if (orm?.[meta.modelKey]) {
+    return orm[meta.modelKey];
   }
   throw new Error(
     `Prisma ORM collection not found for ${meta.namespace}.${meta.modelName}`,

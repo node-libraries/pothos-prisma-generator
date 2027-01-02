@@ -150,6 +150,8 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     string,
     Record<string, PothosSchemaTypes.InputObjectRef<Types, unknown>>
   > = {};
+  usedInputTypeNames = new Set<string>();
+  usedInputOperatorNames = new Set<string>();
   models?: Record<string, ModelData>;
   allContractModels: Record<string, ContractModelMeta> = {};
   contractEnums: Record<string, ContractEnum> = {};
@@ -239,7 +241,7 @@ export class PrismaGenerator<Types extends SchemaTypes> {
         modelName: modelKey,
       });
       const operationAliasValue = aliasesValue?.operations ?? {};
-      const tableSingularAlias = aliasesValue?.singular ?? meta.modelName;
+      const tableSingularAlias = aliasesValue?.singular ?? meta.graphqlName;
       const tablePluralAlias = aliasesValue?.plural;
 
       const fieldValue = (modelOptions?.fields ?? allOptions?.fields)?.({
@@ -349,12 +351,26 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     type: string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     options: PothosSchemaTypes.InputObjectTypeOptions<any, any>,
+    cacheKey = type,
   ) {
     if (!this.inputType[modelName]) this.inputType[modelName] = {};
-    if (this.inputType[modelName][type]) return this.inputType[modelName][type];
+    if (this.inputType[modelName][cacheKey]) {
+      return this.inputType[modelName][cacheKey];
+    }
     const { tableSingularAlias } = this.getModels()[modelName]!;
-    const input = this.builder.inputRef(`${tableSingularAlias}${type}`);
-    this.inputType[modelName][type] = input;
+    const baseName = `${tableSingularAlias}${type}`;
+    let graphqlName = baseName;
+    let suffix = 2;
+    while (
+      this.usedInputTypeNames.has(graphqlName) ||
+      this.builder.configStore.hasConfig(graphqlName)
+    ) {
+      graphqlName = `${baseName}_${suffix}`;
+      suffix += 1;
+    }
+    this.usedInputTypeNames.add(graphqlName);
+    const input = this.builder.inputRef(graphqlName);
+    this.inputType[modelName][cacheKey] = input;
     input.implement(options);
     return input;
   }
@@ -429,9 +445,12 @@ export class PrismaGenerator<Types extends SchemaTypes> {
                 relation.targetFields.includes(f.name),
               );
 
+        const setSuffix = relations[`${relationName}Set`]
+          ? `_${relationName}_Set`
+          : `_${relationName}Set`;
         const rowInputType = this.getInputType(
           modelName,
-          `_${relationName}Set`,
+          setSuffix,
           {
             fields: (t) =>
               Object.fromEntries(
@@ -444,6 +463,7 @@ export class PrismaGenerator<Types extends SchemaTypes> {
                 ]),
               ),
           },
+          `rel:${relationName}:set`,
         );
 
         if (!relation.isToMany) {
@@ -455,6 +475,7 @@ export class PrismaGenerator<Types extends SchemaTypes> {
                 set: t.field({ type: rowInputType }),
               }),
             },
+            `rel:${relationName}:input`,
           );
           return [relationName, relationInputType] as const;
         }
@@ -464,9 +485,12 @@ export class PrismaGenerator<Types extends SchemaTypes> {
           (f) => !targetFkNames.has(f.name),
         );
 
+        const createSuffix = relations[`${relationName}Create`]
+          ? `_${relationName}_Create`
+          : `_${relationName}Create`;
         const rowCreateInputType = this.getInputType(
           modelName,
-          `_${relationName}Create`,
+          createSuffix,
           {
             fields: (t) =>
               Object.fromEntries(
@@ -479,6 +503,7 @@ export class PrismaGenerator<Types extends SchemaTypes> {
                 ]),
               ),
           },
+          `rel:${relationName}:create`,
         );
 
         const relationInputType = this.getInputType(
@@ -493,6 +518,7 @@ export class PrismaGenerator<Types extends SchemaTypes> {
               create: t.field({ type: [rowCreateInputType] }),
             }),
           },
+          `rel:${relationName}:input`,
         );
         return [relationName, relationInputType] as const;
       });
@@ -664,11 +690,34 @@ export class PrismaGenerator<Types extends SchemaTypes> {
   }
 
   getInputOperator(type: string | [string], isEnum = false) {
-    const typeName = Array.isArray(type) ? `Array${type[0]}` : type;
-    const input =
-      this.inputOperators[typeName] ??
-      createInputOperator(this.builder, type, { isEnum });
-    this.inputOperators[typeName] = input;
+    const isArray = Array.isArray(type);
+    const cacheKey = isArray ? `[${type[0]}]` : type;
+    const existing = this.inputOperators[cacheKey];
+    if (existing) return existing;
+
+    const preferredBase = isArray
+      ? this.enums[`Array${type[0]}`] ||
+        this.builder.configStore.hasConfig(`Array${type[0]}`)
+        ? `List_${type[0]}InputOperator`
+        : `Array${type[0]}InputOperator`
+      : `${type}InputOperator`;
+
+    let operatorName = preferredBase;
+    let suffix = 2;
+    while (
+      this.usedInputOperatorNames.has(operatorName) ||
+      this.builder.configStore.hasConfig(operatorName)
+    ) {
+      operatorName = `${preferredBase}_${suffix}`;
+      suffix += 1;
+    }
+    this.usedInputOperatorNames.add(operatorName);
+
+    const input = createInputOperator(this.builder, type, {
+      isEnum,
+      name: operatorName,
+    });
+    this.inputOperators[cacheKey] = input;
     return input;
   }
 

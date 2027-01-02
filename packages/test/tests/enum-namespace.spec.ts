@@ -104,13 +104,15 @@ describe("Namespace-qualified contract enums (Issue #4)", () => {
     const { builder, generator } = createGeneratorWithContract(contract);
     const models = generator.getModels();
 
-    const alphaField = models.AlphaItem?.fields.find(
+    const alphaField = models["alpha.AlphaItem"]?.fields.find(
       (f) => f.name === "status",
     );
-    const alphaListField = models.AlphaItem?.fields.find(
+    const alphaListField = models["alpha.AlphaItem"]?.fields.find(
       (f) => f.name === "statuses",
     );
-    const betaField = models.BetaItem?.fields.find((f) => f.name === "status");
+    const betaField = models["beta.BetaItem"]?.fields.find(
+      (f) => f.name === "status",
+    );
 
     expect(alphaField).toMatchObject({
       enumName: "Status",
@@ -134,10 +136,10 @@ describe("Namespace-qualified contract enums (Issue #4)", () => {
     expect(typeof betaDataType === "string" && GRAPHQL_NAME_PATTERN.test(betaDataType)).toBe(true);
 
     // Ensure generated input types (where/create) also resolve distinct enum types without collision
-    generator.getInputWhere("AlphaItem");
-    generator.getInputWhere("BetaItem");
-    generator.getInputCreate("AlphaItem");
-    generator.getInputCreate("BetaItem");
+    generator.getInputWhere("alpha.AlphaItem");
+    generator.getInputWhere("beta.BetaItem");
+    generator.getInputCreate("alpha.AlphaItem");
+    generator.getInputCreate("beta.BetaItem");
 
     expect(getRegisteredEnumValues(builder, "alpha_Status")).toEqual([
       "ALPHA_ONLY",
@@ -203,10 +205,12 @@ describe("Namespace-qualified contract enums (Issue #4)", () => {
     const { builder, generator } = createGeneratorWithContract(contract);
     const models = generator.getModels();
 
-    const alphaField = models.AlphaItem?.fields.find(
+    const alphaField = models["alpha.AlphaItem"]?.fields.find(
       (f) => f.name === "status",
     );
-    const betaField = models.BetaItem?.fields.find((f) => f.name === "status");
+    const betaField = models["beta.BetaItem"]?.fields.find(
+      (f) => f.name === "status",
+    );
 
     expect(generator.getDataType(alphaField!)).toBe("AlphaStatus");
     expect(generator.getDataType(betaField!)).toBe("BetaStatus");
@@ -354,22 +358,24 @@ describe("Namespace-qualified contract enums (Issue #4)", () => {
       );
       const models = generator.getModels();
       const dashOwn = generator.getDataType(
-        models.DashItem!.fields.find((f) => f.name === "ownStatus")!,
+        models["a-b.DashItem"]!.fields.find((f) => f.name === "ownStatus")!,
       ) as string;
       const dashCross = generator.getDataType(
-        models.DashItem!.fields.find((f) => f.name === "crossStatus")!,
+        models["a-b.DashItem"]!.fields.find((f) => f.name === "crossStatus")!,
       ) as string;
       const underscore = generator.getDataType(
-        models.UnderscoreItem!.fields.find((f) => f.name === "status")!,
+        models["a_b.UnderscoreItem"]!.fields.find((f) => f.name === "status")!,
       ) as string;
       const numeric = generator.getDataType(
-        models.NumericItem!.fields.find((f) => f.name === "status")!,
+        models["123.NumericItem"]!.fields.find((f) => f.name === "status")!,
       ) as string;
       const internal = generator.getDataType(
-        models.InternalItem!.fields.find((f) => f.name === "status")!,
+        models["__internal.InternalItem"]!.fields.find(
+          (f) => f.name === "status",
+        )!,
       ) as string;
       const gamma = generator.getDataType(
-        models.GammaItem!.fields.find((f) => f.name === "status")!,
+        models["gamma.GammaItem"]!.fields.find((f) => f.name === "status")!,
       ) as string;
 
       const allNames = [dashOwn, underscore, numeric, internal, gamma];

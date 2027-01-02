@@ -4,11 +4,11 @@ export const createInputOperator = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   builder: PothosSchemaTypes.SchemaBuilder<any>,
   type: string | [string],
-  options?: { isEnum?: boolean },
+  options?: { isEnum?: boolean; name?: string },
 ) => {
   const isArray = Array.isArray(type);
   const typeName = isArray ? `Array${type[0]}` : type;
-  const name = `${typeName}InputOperator`;
+  const name = options?.name ?? `${typeName}InputOperator`;
   const isString = !isArray && type === "String";
   const isOrderable =
     !isArray && !options?.isEnum && !NON_ORDERABLE_SCALARS.has(type);
