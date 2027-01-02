@@ -25,9 +25,29 @@ export interface ContractRelation {
 }
 
 export interface ContractEnum {
+  enumKey: string;
   name: string;
   namespace: string;
+  graphqlName: string;
   values: string[];
+}
+
+export function getContractEnumKey(
+  namespace: string,
+  enumName: string,
+): string {
+  return `${namespace}.${enumName}`;
+}
+
+function toGraphQLSafeEnumName(namespace: string, enumName: string): string {
+  let name = `${namespace}_${enumName}`.replace(/[^_0-9A-Za-z]/g, "_");
+  if (!name || /^[0-9]/.test(name)) {
+    name = `Enum_${name}`;
+  }
+  if (name.startsWith("__")) {
+    name = `Enum_${name.replace(/^_+/, "")}`;
+  }
+  return name;
 }
 
 export interface ContractModelMeta {
@@ -139,15 +159,69 @@ export function extractContractMeta(contract: unknown): {
       ? `${namespace}.${modelName}`
       : modelName;
 
-  const enums: Record<string, ContractEnum> = {};
+  // Collect all enums across namespaces and detect bare-name collisions
+  const enumEntries: {
+    enumKey: string;
+    name: string;
+    namespace: string;
+    values: string[];
+  }[] = [];
+  const enumNameCounts = new Map<string, number>();
+
   for (const [nsName, ns] of Object.entries(namespaces)) {
     for (const [enumName, enumDef] of Object.entries(ns.enum ?? {})) {
-      enums[enumName] = {
+      enumNameCounts.set(enumName, (enumNameCounts.get(enumName) ?? 0) + 1);
+      enumEntries.push({
+        enumKey: getContractEnumKey(nsName, enumName),
         name: enumName,
         namespace: nsName,
         values: (enumDef.members ?? []).map((m) => m.name),
-      };
+      });
     }
+  }
+
+  const usedGraphQLNames = new Set<string>(["OrderBy"]);
+  const graphqlNames = new Map<string, string>();
+
+  // Preserve bare enum names when there is no collision across namespaces
+  for (const entry of enumEntries) {
+    if ((enumNameCounts.get(entry.name) ?? 0) === 1) {
+      graphqlNames.set(entry.enumKey, entry.name);
+      usedGraphQLNames.add(entry.name);
+    }
+  }
+
+  // Assign deterministic, unique GraphQL-safe names only where bare enum names collide
+  const collidingEntries = enumEntries
+    .filter((entry) => (enumNameCounts.get(entry.name) ?? 0) > 1)
+    .sort((a, b) => {
+      if (a.namespace !== b.namespace) {
+        return a.namespace < b.namespace ? -1 : 1;
+      }
+      if (a.name !== b.name) {
+        return a.name < b.name ? -1 : 1;
+      }
+      return 0;
+    });
+
+  for (const entry of collidingEntries) {
+    const baseName = toGraphQLSafeEnumName(entry.namespace, entry.name);
+    let candidate = baseName;
+    let suffix = 2;
+    while (usedGraphQLNames.has(candidate)) {
+      candidate = `${baseName}_${suffix}`;
+      suffix += 1;
+    }
+    usedGraphQLNames.add(candidate);
+    graphqlNames.set(entry.enumKey, candidate);
+  }
+
+  const enums: Record<string, ContractEnum> = {};
+  for (const entry of enumEntries) {
+    enums[entry.enumKey] = {
+      ...entry,
+      graphqlName: graphqlNames.get(entry.enumKey)!,
+    };
   }
 
   const models: Record<string, ContractModelMeta> = {};
@@ -171,6 +245,10 @@ export function extractContractMeta(contract: unknown): {
             fieldDef.valueSet?.entityKind === "enum"
               ? fieldDef.valueSet.entityName
               : undefined;
+          const enumNamespace =
+            enumName !== undefined
+              ? (fieldDef.valueSet?.namespaceId ?? nsName)
+              : undefined;
           return {
             name: fieldName,
             column: columnName,
@@ -180,7 +258,7 @@ export function extractContractMeta(contract: unknown): {
             hasDefault: storageCol?.default !== undefined,
             isPrimaryKey: pkColumns.has(columnName),
             enumName,
-            enumNamespace: fieldDef.valueSet?.namespaceId,
+            enumNamespace,
           };
         },
       );

@@ -16,6 +16,7 @@ import {
   type ContractModelMeta,
   type ContractRelation,
   extractContractMeta,
+  getContractEnumKey,
   getModelCollection,
 } from "./libs/prisma.js";
 
@@ -205,11 +206,14 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     this.contractEnums = enums;
 
     // Pre-register all contract enums
-    for (const [enumName, enumDef] of Object.entries(enums)) {
-      if (!this.enums[enumName]) {
-        this.enums[enumName] = this.builder.enumType(enumName, {
-          values: enumDef.values,
-        });
+    for (const enumDef of Object.values(enums)) {
+      if (!this.enums[enumDef.graphqlName]) {
+        this.enums[enumDef.graphqlName] = this.builder.enumType(
+          enumDef.graphqlName,
+          {
+            values: enumDef.values,
+          },
+        );
       }
     }
 
@@ -365,17 +369,32 @@ export class PrismaGenerator<Types extends SchemaTypes> {
     }
   }
 
+  resolveContractEnum(field: ContractField): ContractEnum | undefined {
+    if (!field.enumName) return undefined;
+    if (field.enumNamespace !== undefined) {
+      return this.contractEnums[
+        getContractEnumKey(field.enumNamespace, field.enumName)
+      ];
+    }
+    const matches = Object.values(this.contractEnums).filter(
+      (enumDef) => enumDef.name === field.enumName,
+    );
+    if (matches.length === 1) {
+      return matches[0];
+    }
+    return undefined;
+  }
+
   getDataType(field: ContractField): string | [string] {
     if (field.enumName) {
-      if (!this.enums[field.enumName]) {
-        const enumDef = this.contractEnums[field.enumName];
-        if (enumDef) {
-          this.enums[field.enumName] = this.builder.enumType(field.enumName, {
-            values: enumDef.values,
-          });
-        }
+      const enumDef = this.resolveContractEnum(field);
+      const graphqlName = enumDef?.graphqlName ?? field.enumName;
+      if (!this.enums[graphqlName] && enumDef) {
+        this.enums[graphqlName] = this.builder.enumType(graphqlName, {
+          values: enumDef.values,
+        });
       }
-      return field.isList ? [field.enumName] : field.enumName;
+      return field.isList ? [graphqlName] : graphqlName;
     }
     const scalar = codecToGraphQLScalar(field.codecId);
     this.ensureScalar(scalar);
